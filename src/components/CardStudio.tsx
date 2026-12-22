@@ -1,4 +1,5 @@
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import QRCode from "qrcode";
 import {
   Box,
   Check,
@@ -16,7 +17,6 @@ import {
   getIssuedDateLabel,
   type CardData,
 } from "../lib/cardRenderer";
-import { encodeQrMatrix } from "../lib/qr";
 
 const LanyardModal = lazy(() => import("./LanyardModal"));
 
@@ -35,13 +35,28 @@ export function CardStudio() {
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [passId, setPassId] = useState<string>(() => generatePassId());
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
   const [show3DModal, setShow3DModal] = useState(false);
 
   const issuedDateLabel = useMemo(() => getIssuedDateLabel(), []);
-  const qrMatrix = useMemo(() => encodeQrMatrix(brand.qrUrl), []);
   const isDark = theme === "dark";
+
+  useEffect(() => {
+    let active = true;
+    QRCode.toDataURL(brand.qrUrl, {
+      width: 120,
+      margin: 1,
+      errorCorrectionLevel: "M",
+      color: { dark: "#09090b", light: "#ffffff" },
+    }).then((url) => {
+      if (active) setQrDataUrl(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const cardData = useMemo<CardData>(
     () => ({
@@ -409,32 +424,11 @@ export function CardStudio() {
                   isDark ? "border-white/[0.14]" : "border-[#111214]/[0.14]"
                 }`}
               >
-                <svg
-                  viewBox={`0 0 ${qrMatrix.length} ${qrMatrix.length}`}
-                  className="h-14 w-14"
-                  shapeRendering="crispEdges"
-                  aria-label={`${brand.domain} QR`}
-                >
-                  <rect
-                    width={qrMatrix.length}
-                    height={qrMatrix.length}
-                    fill="#FFFFFF"
-                  />
-                  {qrMatrix.map((row, r) =>
-                    row.map((dark, c) =>
-                      dark ? (
-                        <rect
-                          key={`${r}-${c}`}
-                          x={c}
-                          y={r}
-                          width={1}
-                          height={1}
-                          fill="#09090B"
-                        />
-                      ) : null
-                    )
-                  )}
-                </svg>
+                {qrDataUrl ? (
+                  <img src={qrDataUrl} alt="QR code" className="h-14 w-14" />
+                ) : (
+                  <div className="h-14 w-14" />
+                )}
               </div>
             </div>
           </div>

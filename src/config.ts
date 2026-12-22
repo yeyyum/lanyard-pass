@@ -20,7 +20,7 @@ export interface BrandConfig {
 export const brand = {
   name: "Baseline",
   domain: "baseline.dev",
-  qrUrl: "https://baseline.dev", // Up to 42 UTF-8 bytes (QR Version 2-M / 3-M)
+  qrUrl: "https://baseline.dev",
   contactEmail: "hello@baseline.dev",
   idPrefix: "BSL",
   cardLabel: "ID CARD",

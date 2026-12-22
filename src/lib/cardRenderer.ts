@@ -1,5 +1,5 @@
+import QRCode from "qrcode";
 import { brand, type CardTheme } from "../config";
-import { encodeQrMatrix } from "./qr";
 
 export type { CardTheme };
 
@@ -313,34 +313,28 @@ export async function renderCardFrontCanvas(
   ctx.font = `400 18px ${MONO_FONT}`;
   ctx.fillText(data.passId, padX, footerLineY + 180);
 
-  const qrMatrix = encodeQrMatrix(brand.qrUrl);
   const qrBoxSize = 156;
   const qrX = W - padX - qrBoxSize;
   const qrY = footerLineY + 34;
 
+  const qrCanvas = document.createElement("canvas");
+  await QRCode.toCanvas(qrCanvas, brand.qrUrl, {
+    width: qrBoxSize,
+    margin: 1,
+    errorCorrectionLevel: "M",
+    color: { dark: "#09090b", light: "#ffffff" },
+  });
+
+  ctx.save();
   roundRectPath(ctx, qrX, qrY, qrBoxSize, qrBoxSize, 6);
-  ctx.fillStyle = "#FFFFFF";
-  ctx.fill();
+  ctx.clip();
+  ctx.drawImage(qrCanvas, qrX, qrY, qrBoxSize, qrBoxSize);
+  ctx.restore();
+
+  roundRectPath(ctx, qrX, qrY, qrBoxSize, qrBoxSize, 6);
   ctx.lineWidth = 1;
   ctx.strokeStyle = isDark ? "rgba(255,255,255,0.16)" : "rgba(17,18,20,0.14)";
   ctx.stroke();
-
-  const quiet = 10;
-  const moduleCount = qrMatrix.length;
-  const cell = (qrBoxSize - quiet * 2) / moduleCount;
-  ctx.fillStyle = "#09090B";
-  for (let r = 0; r < moduleCount; r++) {
-    for (let c = 0; c < moduleCount; c++) {
-      if (qrMatrix[r][c]) {
-        ctx.fillRect(
-          qrX + quiet + c * cell,
-          qrY + quiet + r * cell,
-          Math.ceil(cell * 100) / 100,
-          Math.ceil(cell * 100) / 100
-        );
-      }
-    }
-  }
 
   ctx.restore();
 
