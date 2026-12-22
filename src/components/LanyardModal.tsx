@@ -565,7 +565,7 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
       }
     };
 
-    void start();
+    start();
 
     return () => {
       cancelled = true;
@@ -590,7 +590,7 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
   return createPortal(
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#060709]/92 p-4 backdrop-blur-xl sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md sm:p-6"
     >
       <div
         role="dialog"
@@ -598,57 +598,54 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
         aria-label="3D Preview"
         onClick={(e) => e.stopPropagation()}
         style={{ animation: "modalIn 180ms ease-out" }}
-        className="relative flex h-[min(86vh,780px)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/[0.11] bg-[#090a0d] shadow-[0_40px_100px_rgba(0,0,0,0.85)]"
+        className="relative flex h-5/6 max-h-screen w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-3.5">
           <div>
-            <p className="text-sm font-semibold tracking-[-0.015em] text-[#fafafa]">
+            <p className="text-sm font-semibold tracking-tight text-zinc-100">
               3D Preview
             </p>
-            <p className="font-mono text-[11px] text-[#71717a]">
-              Drag the card to swing · {brand.lanyardText} lanyard
+            <p className="font-mono text-xs text-zinc-500">
+              Drag to swing · {brand.lanyardText} lanyard
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close preview"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-white/[0.12] bg-white/[0.04] text-[#a1a1aa] transition-colors hover:border-white/[0.25] hover:text-white"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-400 transition-colors hover:border-zinc-500 hover:text-zinc-100"
           >
-            <X aria-hidden="true" className="h-4 w-4" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="relative flex-1 overflow-hidden bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(255,255,255,0.07),transparent_70%),#07080b]">
+        <div className="relative flex-1 overflow-hidden bg-zinc-950">
           <div ref={containerRef} className="h-full w-full touch-none" />
 
           {loading && (
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-xs text-[#a1a1aa]">
-              <RefreshCw
-                aria-hidden="true"
-                className="h-5 w-5 animate-spin text-[#fafafa]"
-              />
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-xs text-zinc-400">
+              <RefreshCw className="h-5 w-5 animate-spin text-zinc-100" />
               <span className="font-mono">Loading 3D view...</span>
             </div>
           )}
 
           {webglError && (
-            <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-[#a1a1aa]">
-              WebGL is unavailable in this browser. You can still download the
-              PNG card below.
+            <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-zinc-400">
+              WebGL isn&apos;t available here. You can still download the PNG
+              below.
             </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] bg-[#0b0c10] px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 bg-zinc-900 px-5 py-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={loading || webglError}
               onClick={() => actionsRef.current?.impulse()}
-              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.05] px-3.5 text-xs font-medium text-[#fafafa] transition-colors hover:border-white/[0.25] hover:bg-white/[0.1] disabled:opacity-50"
+              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-3.5 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-700 disabled:opacity-50"
             >
-              <RotateCw aria-hidden="true" className="h-3.5 w-3.5" />
+              <RotateCw className="h-3.5 w-3.5" />
               <span>Swing</span>
             </button>
 
@@ -656,9 +653,9 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
               type="button"
               disabled={loading || webglError}
               onClick={() => actionsRef.current?.flip()}
-              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.05] px-3.5 text-xs font-medium text-[#fafafa] transition-colors hover:border-white/[0.25] hover:bg-white/[0.1] disabled:opacity-50"
+              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-3.5 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-700 disabled:opacity-50"
             >
-              <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5" />
               <span>{isFlipped ? "Show Front" : "Flip Card"}</span>
             </button>
           </div>
@@ -666,13 +663,13 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
           <button
             type="button"
             disabled={downloading}
-            onClick={() => void handleDownload()}
-            className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-[#fafafa] px-4 text-xs font-semibold text-[#08090a] transition-colors hover:bg-white disabled:opacity-60"
+            onClick={handleDownload}
+            className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-zinc-100 px-4 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white disabled:opacity-60"
           >
             {downloading ? (
-              <RefreshCw aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
             ) : (
-              <Download aria-hidden="true" className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5" />
             )}
             <span>Download PNG</span>
           </button>
