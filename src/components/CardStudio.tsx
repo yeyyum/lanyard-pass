@@ -3,14 +3,16 @@ import QRCode from "qrcode";
 import {
   Box,
   Check,
+  CreditCard,
   Download,
   Moon,
+  RectangleVertical,
   RefreshCw,
   Sun,
   Trash2,
   Upload,
 } from "lucide-react";
-import { brand, type CardTheme } from "../config";
+import { brand, type CardOrientation, type CardTheme } from "../config";
 import {
   downloadCardPng,
   generatePassId,
@@ -32,6 +34,9 @@ export function CardStudio() {
   const [role, setRole] = useState<string>(brand.defaultRole);
   const [contact, setContact] = useState("");
   const [theme, setTheme] = useState<CardTheme>(brand.defaultTheme);
+  const [orientation, setOrientation] = useState<CardOrientation>(
+    brand.defaultOrientation
+  );
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [passId, setPassId] = useState<string>(() => generatePassId());
@@ -42,6 +47,7 @@ export function CardStudio() {
 
   const issuedDateLabel = useMemo(() => getIssuedDateLabel(), []);
   const isDark = theme === "dark";
+  const isHorizontal = orientation === "horizontal";
 
   useEffect(() => {
     let active = true;
@@ -68,8 +74,19 @@ export function CardStudio() {
       issuedDateLabel,
       photoDataUrl,
       theme,
+      orientation,
     }),
-    [fullName, handle, role, contact, passId, issuedDateLabel, photoDataUrl, theme]
+    [
+      fullName,
+      handle,
+      role,
+      contact,
+      passId,
+      issuedDateLabel,
+      photoDataUrl,
+      theme,
+      orientation,
+    ]
   );
 
   const handlePhotoFile = (file: File | null | undefined) => {
@@ -108,6 +125,7 @@ export function CardStudio() {
   const cleanHandle = handle.trim().replace(/^@+/, "");
   const displayName = fullName.trim() || brand.defaultHolderName;
   const activeLogo = isDark ? brand.logoDark : brand.logoLight;
+  const previewWidth = isHorizontal ? "max-w-md" : "max-w-sm";
 
   return (
     <section>
@@ -121,7 +139,7 @@ export function CardStudio() {
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
-        <div className="space-y-6 rounded-2xl border border-zinc-800 bg-zinc-900 p-6 sm:p-7 lg:col-span-7">
+        <div className="space-y-6 rounded-2xl border border-zinc-800 bg-zinc-900 p-6 sm:p-7 lg:col-span-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label
@@ -246,166 +264,335 @@ export function CardStudio() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-5">
-            <span className="text-xs font-medium text-zinc-300">
-              Card Surface
-            </span>
-            <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-1">
-              <button
-                type="button"
-                onClick={() => setTheme("dark")}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
-                  isDark
-                    ? "bg-zinc-800 text-zinc-50"
-                    : "text-zinc-500 hover:text-zinc-300"
-                }`}
-              >
-                <Moon className="h-3.5 w-3.5" />
-                <span>Matte Black</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme("light")}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
-                  !isDark
-                    ? "bg-zinc-50 text-zinc-950"
-                    : "text-zinc-500 hover:text-zinc-300"
-                }`}
-              >
-                <Sun className="h-3.5 w-3.5" />
-                <span>Matte White</span>
-              </button>
+          <div className="space-y-3 border-t border-zinc-800 pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs font-medium text-zinc-300">
+                Card Layout
+              </span>
+              <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-1">
+                <button
+                  type="button"
+                  onClick={() => setOrientation("vertical")}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
+                    !isHorizontal
+                      ? "bg-zinc-800 text-zinc-50"
+                      : "text-zinc-500 hover:text-zinc-300"
+                  }`}
+                >
+                  <RectangleVertical className="h-3.5 w-3.5" />
+                  <span>Vertical</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrientation("horizontal")}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
+                    isHorizontal
+                      ? "bg-zinc-800 text-zinc-50"
+                      : "text-zinc-500 hover:text-zinc-300"
+                  }`}
+                >
+                  <CreditCard className="h-3.5 w-3.5" />
+                  <span>Horizontal</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs font-medium text-zinc-300">
+                Card Surface
+              </span>
+              <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-1">
+                <button
+                  type="button"
+                  onClick={() => setTheme("dark")}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
+                    isDark
+                      ? "bg-zinc-800 text-zinc-50"
+                      : "text-zinc-500 hover:text-zinc-300"
+                  }`}
+                >
+                  <Moon className="h-3.5 w-3.5" />
+                  <span>Matte Black</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTheme("light")}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
+                    !isDark
+                      ? "bg-zinc-50 text-zinc-950"
+                      : "text-zinc-500 hover:text-zinc-300"
+                  }`}
+                >
+                  <Sun className="h-3.5 w-3.5" />
+                  <span>Matte White</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-col items-center gap-5 lg:col-span-5">
-          <div
-            className={`flex w-full max-w-sm select-none flex-col rounded-xl border px-7 pt-4 pb-7 shadow-2xl ${
-              isDark
-                ? "border-zinc-700 bg-zinc-900 text-zinc-100"
-                : "border-zinc-300 bg-zinc-50 text-zinc-900"
-            }`}
-          >
+        <div className="flex flex-col items-center gap-5 lg:col-span-6">
+          {isHorizontal ? (
             <div
-              className={`mx-auto h-2 w-12 rounded-full border ${
+              className={`flex w-full ${previewWidth} select-none flex-col rounded-xl border px-5 pt-3.5 pb-5 shadow-2xl ${
                 isDark
-                  ? "border-zinc-700 bg-zinc-950"
-                  : "border-zinc-300 bg-zinc-300"
-              }`}
-            />
-
-            <div
-              className={`mt-5 flex items-center justify-between border-b pb-3.5 ${
-                isDark ? "border-zinc-800" : "border-zinc-200"
+                  ? "border-zinc-700 bg-zinc-900 text-zinc-100"
+                  : "border-zinc-300 bg-zinc-50 text-zinc-900"
               }`}
             >
-              <div className="flex items-center gap-2">
-                <img src={activeLogo} alt={brand.name} className="h-5 w-5" />
-                <span className="text-sm font-semibold tracking-tight">
-                  {brand.name}
+              <div
+                className={`mx-auto h-1.5 w-10 rounded-full border ${
+                  isDark
+                    ? "border-zinc-700 bg-zinc-950"
+                    : "border-zinc-300 bg-zinc-300"
+                }`}
+              />
+
+              <div
+                className={`mt-3 flex items-center justify-between border-b pb-2.5 ${
+                  isDark ? "border-zinc-800" : "border-zinc-200"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <img src={activeLogo} alt={brand.name} className="h-4 w-4" />
+                  <span className="text-sm font-semibold tracking-tight">
+                    {brand.name}
+                  </span>
+                </div>
+                <span className="text-xs font-medium tracking-wider text-zinc-500">
+                  {brand.cardLabel}
                 </span>
               </div>
-              <span
-                className={`text-xs font-medium tracking-wider ${
-                  isDark ? "text-zinc-500" : "text-zinc-500"
-                }`}
-              >
-                {brand.cardLabel}
-              </span>
-            </div>
 
-            <div
-              className={`mx-auto mt-6 flex h-32 w-28 items-center justify-center overflow-hidden rounded-md border ${
-                isDark
-                  ? "border-zinc-800 bg-zinc-950"
-                  : "border-zinc-200 bg-zinc-100"
-              }`}
-            >
-              {photoDataUrl ? (
-                <img
-                  src={photoDataUrl}
-                  alt={displayName}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <img src={activeLogo} alt={brand.name} className="h-14 w-14" />
-              )}
-            </div>
-
-            <div className="mt-6">
-              <p className="truncate text-xl font-semibold leading-tight tracking-tight">
-                {displayName}
-              </p>
-              <p
-                className={`mt-1 text-sm ${
-                  isDark ? "text-zinc-400" : "text-zinc-600"
-                }`}
-              >
-                {role}
-              </p>
-              {cleanHandle && (
-                <p className="mt-0.5 truncate text-xs text-zinc-500">
-                  @{cleanHandle}
-                </p>
-              )}
-            </div>
-
-            <div
-              className={`mt-5 divide-y border-y text-xs ${
-                isDark
-                  ? "divide-zinc-800 border-zinc-800"
-                  : "divide-zinc-200 border-zinc-200"
-              }`}
-            >
-              <div className="flex items-center justify-between py-2.5">
-                <span className="text-zinc-500">ID No</span>
-                <span className="font-mono font-medium">{passId}</span>
-              </div>
-              <div className="flex items-center justify-between py-2.5">
-                <span className="text-zinc-500">Issued</span>
-                <span className="font-medium">{issuedDateLabel}</span>
-              </div>
-              {contact.trim() && (
-                <div className="flex items-center justify-between gap-2 py-2.5">
-                  <span className="shrink-0 text-zinc-500">Contact</span>
-                  <span className="truncate font-medium">{contact.trim()}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="mt-7 flex items-end justify-between gap-3">
-              <div>
-                <div className="flex h-6 items-end gap-0.5">
-                  {BARCODE_WIDTHS.map((w, idx) => (
-                    <span
-                      key={idx}
-                      className={`block h-full ${
-                        isDark ? "bg-zinc-200" : "bg-zinc-900"
-                      }`}
-                      style={{ width: `${w}px` }}
+              <div className="mt-4 flex items-start gap-4">
+                <div
+                  className={`flex h-28 w-24 shrink-0 items-center justify-center overflow-hidden rounded-md border ${
+                    isDark
+                      ? "border-zinc-800 bg-zinc-950"
+                      : "border-zinc-200 bg-zinc-100"
+                  }`}
+                >
+                  {photoDataUrl ? (
+                    <img
+                      src={photoDataUrl}
+                      alt={displayName}
+                      className="h-full w-full object-cover"
                     />
-                  ))}
+                  ) : (
+                    <img
+                      src={activeLogo}
+                      alt={brand.name}
+                      className="h-11 w-11"
+                    />
+                  )}
                 </div>
-                <p className="mt-2 text-xs font-medium">{brand.domain}</p>
-                <p className="font-mono text-xs text-zinc-500">{passId}</p>
+
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-lg font-semibold leading-tight tracking-tight">
+                    {displayName}
+                  </p>
+                  <p
+                    className={`mt-0.5 text-xs ${
+                      isDark ? "text-zinc-400" : "text-zinc-600"
+                    }`}
+                  >
+                    {role}
+                  </p>
+                  {cleanHandle && (
+                    <p className="mt-0.5 truncate text-xs text-zinc-500">
+                      @{cleanHandle}
+                    </p>
+                  )}
+
+                  <div
+                    className={`mt-2.5 divide-y border-y text-xs ${
+                      isDark
+                        ? "divide-zinc-800 border-zinc-800"
+                        : "divide-zinc-200 border-zinc-200"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between py-1.5">
+                      <span className="text-zinc-500">ID No</span>
+                      <span className="font-mono font-medium">{passId}</span>
+                    </div>
+                    <div className="flex items-center justify-between py-1.5">
+                      <span className="text-zinc-500">Issued</span>
+                      <span className="font-medium">{issuedDateLabel}</span>
+                    </div>
+                    {contact.trim() && (
+                      <div className="flex items-center justify-between gap-2 py-1.5">
+                        <span className="shrink-0 text-zinc-500">Contact</span>
+                        <span className="truncate font-medium">
+                          {contact.trim()}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-end justify-between gap-3">
+                <div>
+                  <div className="flex h-5 items-end gap-0.5">
+                    {BARCODE_WIDTHS.map((w, idx) => (
+                      <span
+                        key={idx}
+                        className={`block h-full ${
+                          isDark ? "bg-zinc-200" : "bg-zinc-900"
+                        }`}
+                        style={{ width: `${w}px` }}
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-xs font-medium">{brand.domain}</p>
+                  <p className="font-mono text-xs text-zinc-500">{passId}</p>
+                </div>
+
+                <div
+                  className={`rounded border bg-white p-1 ${
+                    isDark ? "border-zinc-700" : "border-zinc-300"
+                  }`}
+                >
+                  {qrDataUrl ? (
+                    <img src={qrDataUrl} alt="QR code" className="h-12 w-12" />
+                  ) : (
+                    <div className="h-12 w-12" />
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div
+              className={`flex w-full ${previewWidth} select-none flex-col rounded-xl border px-7 pt-4 pb-7 shadow-2xl ${
+                isDark
+                  ? "border-zinc-700 bg-zinc-900 text-zinc-100"
+                  : "border-zinc-300 bg-zinc-50 text-zinc-900"
+              }`}
+            >
+              <div
+                className={`mx-auto h-2 w-12 rounded-full border ${
+                  isDark
+                    ? "border-zinc-700 bg-zinc-950"
+                    : "border-zinc-300 bg-zinc-300"
+                }`}
+              />
+
+              <div
+                className={`mt-5 flex items-center justify-between border-b pb-3.5 ${
+                  isDark ? "border-zinc-800" : "border-zinc-200"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <img src={activeLogo} alt={brand.name} className="h-5 w-5" />
+                  <span className="text-sm font-semibold tracking-tight">
+                    {brand.name}
+                  </span>
+                </div>
+                <span className="text-xs font-medium tracking-wider text-zinc-500">
+                  {brand.cardLabel}
+                </span>
               </div>
 
               <div
-                className={`rounded border bg-white p-1.5 ${
-                  isDark ? "border-zinc-700" : "border-zinc-300"
+                className={`mx-auto mt-6 flex h-32 w-28 items-center justify-center overflow-hidden rounded-md border ${
+                  isDark
+                    ? "border-zinc-800 bg-zinc-950"
+                    : "border-zinc-200 bg-zinc-100"
                 }`}
               >
-                {qrDataUrl ? (
-                  <img src={qrDataUrl} alt="QR code" className="h-14 w-14" />
+                {photoDataUrl ? (
+                  <img
+                    src={photoDataUrl}
+                    alt={displayName}
+                    className="h-full w-full object-cover"
+                  />
                 ) : (
-                  <div className="h-14 w-14" />
+                  <img
+                    src={activeLogo}
+                    alt={brand.name}
+                    className="h-14 w-14"
+                  />
                 )}
               </div>
-            </div>
-          </div>
 
-          <div className="flex w-full max-w-sm flex-wrap items-center gap-2.5">
+              <div className="mt-6">
+                <p className="truncate text-xl font-semibold leading-tight tracking-tight">
+                  {displayName}
+                </p>
+                <p
+                  className={`mt-1 text-sm ${
+                    isDark ? "text-zinc-400" : "text-zinc-600"
+                  }`}
+                >
+                  {role}
+                </p>
+                {cleanHandle && (
+                  <p className="mt-0.5 truncate text-xs text-zinc-500">
+                    @{cleanHandle}
+                  </p>
+                )}
+              </div>
+
+              <div
+                className={`mt-5 divide-y border-y text-xs ${
+                  isDark
+                    ? "divide-zinc-800 border-zinc-800"
+                    : "divide-zinc-200 border-zinc-200"
+                }`}
+              >
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-zinc-500">ID No</span>
+                  <span className="font-mono font-medium">{passId}</span>
+                </div>
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-zinc-500">Issued</span>
+                  <span className="font-medium">{issuedDateLabel}</span>
+                </div>
+                {contact.trim() && (
+                  <div className="flex items-center justify-between gap-2 py-2.5">
+                    <span className="shrink-0 text-zinc-500">Contact</span>
+                    <span className="truncate font-medium">
+                      {contact.trim()}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-7 flex items-end justify-between gap-3">
+                <div>
+                  <div className="flex h-6 items-end gap-0.5">
+                    {BARCODE_WIDTHS.map((w, idx) => (
+                      <span
+                        key={idx}
+                        className={`block h-full ${
+                          isDark ? "bg-zinc-200" : "bg-zinc-900"
+                        }`}
+                        style={{ width: `${w}px` }}
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs font-medium">{brand.domain}</p>
+                  <p className="font-mono text-xs text-zinc-500">{passId}</p>
+                </div>
+
+                <div
+                  className={`rounded border bg-white p-1.5 ${
+                    isDark ? "border-zinc-700" : "border-zinc-300"
+                  }`}
+                >
+                  {qrDataUrl ? (
+                    <img src={qrDataUrl} alt="QR code" className="h-14 w-14" />
+                  ) : (
+                    <div className="h-14 w-14" />
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div
+            className={`flex w-full ${previewWidth} flex-wrap items-center gap-2.5`}
+          >
             <button
               type="button"
               disabled={downloading}

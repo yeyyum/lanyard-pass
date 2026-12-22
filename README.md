@@ -1,6 +1,6 @@
 # lanyard-pass
 
-Client-side ID card generator and interactive 3D lanyard preview. Renders CR-80 cards to canvas for PNG export, generates scannable QR codes with `qrcode`, and simulates a hanging cloth strap in Three.js using Verlet integration. Everything stays in the browser.
+Client-side ID card generator and interactive 3D lanyard preview. Renders vertical and horizontal CR-80 cards to canvas for PNG export, generates scannable QR codes with `qrcode`, and simulates a hanging cloth strap in Three.js using Verlet integration. Everything stays in the browser.
 
 ## Setup
 

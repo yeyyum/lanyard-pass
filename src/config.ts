@@ -1,4 +1,5 @@
 export type CardTheme = "dark" | "light";
+export type CardOrientation = "vertical" | "horizontal";
 
 export interface BrandConfig {
   name: string;
@@ -14,6 +15,7 @@ export interface BrandConfig {
   logoLight: string;
   lanyardText: string;
   defaultTheme: CardTheme;
+  defaultOrientation: CardOrientation;
   dateLocale: string;
 }
 
@@ -31,5 +33,6 @@ export const brand = {
   logoLight: "/logo-light.svg",
   lanyardText: "Baseline",
   defaultTheme: "dark" as CardTheme,
+  defaultOrientation: "vertical" as CardOrientation,
   dateLocale: "en-US",
 } satisfies BrandConfig;

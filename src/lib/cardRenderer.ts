@@ -1,7 +1,7 @@
 import QRCode from "qrcode";
-import { brand, type CardTheme } from "../config";
+import { brand, type CardOrientation, type CardTheme } from "../config";
 
-export type { CardTheme };
+export type { CardOrientation, CardTheme };
 
 export interface CardData {
   fullName: string;
@@ -12,6 +12,7 @@ export interface CardData {
   issuedDateLabel: string;
   photoDataUrl: string | null;
   theme: CardTheme;
+  orientation: CardOrientation;
 }
 
 const SANS_FONT =
@@ -110,12 +111,13 @@ function slugify(value: string): string {
   );
 }
 
-// Vertical CR-80 card front (840 x 1320 @ 2x)
+// CR-80 card front (vertical 840x1320 or horizontal 1320x840 @ 2x)
 export async function renderCardFrontCanvas(
   data: CardData
 ): Promise<HTMLCanvasElement> {
-  const W = 840;
-  const H = 1320;
+  const isHorizontal = data.orientation === "horizontal";
+  const W = isHorizontal ? 1320 : 840;
+  const H = isHorizontal ? 840 : 1320;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -147,43 +149,50 @@ export async function renderCardFrontCanvas(
   ctx.clip();
 
   // Lanyard slot
-  roundRectPath(ctx, W / 2 - 56, 34, 112, 18, 9);
+  roundRectPath(ctx, W / 2 - 56, isHorizontal ? 26 : 34, 112, 18, 9);
   ctx.fillStyle = isDark ? "#050608" : "#D4D4D8";
   ctx.fill();
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = isDark ? "rgba(255,255,255,0.14)" : "rgba(17,18,20,0.16)";
   ctx.stroke();
 
-  const padX = 64;
-  const headerCenterY = 118;
+  const padX = isHorizontal ? 60 : 64;
+  const headerCenterY = isHorizontal ? 94 : 118;
+  const logoDrawSize = isHorizontal ? 40 : 44;
 
   if (logoImg) {
-    ctx.drawImage(logoImg, padX, headerCenterY - 22, 44, 44);
+    ctx.drawImage(
+      logoImg,
+      padX,
+      headerCenterY - logoDrawSize / 2,
+      logoDrawSize,
+      logoDrawSize
+    );
   }
 
   ctx.fillStyle = ink;
-  ctx.font = `600 30px ${SANS_FONT}`;
+  ctx.font = `600 ${isHorizontal ? 28 : 30}px ${SANS_FONT}`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  ctx.fillText(brand.name, padX + 58, headerCenterY + 1);
+  ctx.fillText(brand.name, padX + (isHorizontal ? 52 : 58), headerCenterY + 1);
 
   ctx.fillStyle = labelInk;
-  ctx.font = `500 16px ${SANS_FONT}`;
+  ctx.font = `500 ${isHorizontal ? 15 : 16}px ${SANS_FONT}`;
   ctx.textAlign = "right";
   ctx.fillText(brand.cardLabel, W - padX, headerCenterY + 1);
 
+  const headerLineY = isHorizontal ? 136 : 168;
   ctx.strokeStyle = rule;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(padX, 168);
-  ctx.lineTo(W - padX, 168);
+  ctx.moveTo(padX, headerLineY);
+  ctx.lineTo(W - padX, headerLineY);
   ctx.stroke();
 
-  // Portrait frame (276 x 316)
-  const photoW = 276;
-  const photoH = 316;
-  const photoX = W / 2 - photoW / 2;
-  const photoY = 224;
+  const photoW = isHorizontal ? 264 : 276;
+  const photoH = isHorizontal ? 312 : 316;
+  const photoX = isHorizontal ? padX : W / 2 - photoW / 2;
+  const photoY = isHorizontal ? 180 : 224;
 
   ctx.save();
   roundRectPath(ctx, photoX, photoY, photoW, photoH, 10);
@@ -207,7 +216,7 @@ export async function renderCardFrontCanvas(
     }
     ctx.drawImage(userPhotoImg, drawX, drawY, drawW, drawH);
   } else if (logoImg) {
-    const logoSize = 136;
+    const logoSize = isHorizontal ? 128 : 136;
     ctx.drawImage(
       logoImg,
       photoX + (photoW - logoSize) / 2,
@@ -223,11 +232,15 @@ export async function renderCardFrontCanvas(
   ctx.strokeStyle = rule;
   ctx.stroke();
 
+  const infoX = isHorizontal ? 372 : padX;
+  const infoEndX = W - padX;
+  const infoMaxW = infoEndX - infoX;
+
   const displayName = data.fullName.trim() || brand.defaultHolderName;
   const nameSize = fitFontSize(
     ctx,
     displayName,
-    W - padX * 2,
+    infoMaxW,
     46,
     28,
     600,
@@ -237,17 +250,17 @@ export async function renderCardFrontCanvas(
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = ink;
   ctx.font = `600 ${nameSize}px ${SANS_FONT}`;
-  ctx.fillText(displayName, padX, 628);
+  ctx.fillText(displayName, infoX, isHorizontal ? 224 : 628);
 
   ctx.fillStyle = muted;
-  ctx.font = `400 25px ${SANS_FONT}`;
-  ctx.fillText(data.role, padX, 668);
+  ctx.font = `400 ${isHorizontal ? 24 : 25}px ${SANS_FONT}`;
+  ctx.fillText(data.role, infoX, isHorizontal ? 264 : 668);
 
   const cleanHandle = data.handle.trim().replace(/^@+/, "");
   if (cleanHandle) {
     ctx.fillStyle = labelInk;
-    ctx.font = `400 20px ${SANS_FONT}`;
-    ctx.fillText(`@${cleanHandle}`, padX, 702);
+    ctx.font = `400 ${isHorizontal ? 19 : 20}px ${SANS_FONT}`;
+    ctx.fillText(`@${cleanHandle}`, infoX, isHorizontal ? 296 : 702);
   }
 
   const cleanContact = data.contact.trim();
@@ -259,46 +272,46 @@ export async function renderCardFrontCanvas(
     rows.push({ label: "Contact", value: cleanContact });
   }
 
-  const metaTop = 762;
-  const rowH = 70;
+  const metaTop = isHorizontal ? 336 : 762;
+  const rowH = isHorizontal ? 60 : 70;
   rows.forEach((row, idx) => {
     const ry = metaTop + idx * rowH;
     ctx.strokeStyle = rule;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(padX, ry);
-    ctx.lineTo(W - padX, ry);
+    ctx.moveTo(infoX, ry);
+    ctx.lineTo(infoEndX, ry);
     ctx.stroke();
 
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     ctx.fillStyle = labelInk;
     ctx.font = `400 20px ${SANS_FONT}`;
-    ctx.fillText(row.label, padX, ry + rowH / 2);
+    ctx.fillText(row.label, infoX, ry + rowH / 2);
 
     ctx.textAlign = "right";
     ctx.fillStyle = ink;
     const valFont = row.mono ? MONO_FONT : SANS_FONT;
     const valSize = fitFontSize(ctx, row.value, 430, 22, 16, 500, valFont);
     ctx.font = `500 ${valSize}px ${valFont}`;
-    ctx.fillText(row.value, W - padX, ry + rowH / 2);
+    ctx.fillText(row.value, infoEndX, ry + rowH / 2);
   });
 
   ctx.strokeStyle = rule;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(padX, metaTop + rows.length * rowH);
-  ctx.lineTo(W - padX, metaTop + rows.length * rowH);
+  ctx.moveTo(infoX, metaTop + rows.length * rowH);
+  ctx.lineTo(infoEndX, metaTop + rows.length * rowH);
   ctx.stroke();
 
-  const footerLineY = H - 236;
-
+  const barcodeY = isHorizontal ? 632 : H - 236 + 52;
+  const barcodeH = isHorizontal ? 54 : 60;
   ctx.fillStyle = isDark ? "rgba(244,244,245,0.82)" : "rgba(17,18,20,0.85)";
   let bx = padX;
   for (let i = 0; i < BARCODE_PATTERN.length; i++) {
     const bw = BARCODE_PATTERN[i] * 2;
     if (i % 2 === 0) {
-      ctx.fillRect(bx, footerLineY + 52, bw, 60);
+      ctx.fillRect(bx, barcodeY, bw, barcodeH);
     }
     bx += bw + 4;
   }
@@ -307,15 +320,15 @@ export async function renderCardFrontCanvas(
   ctx.textAlign = "left";
   ctx.fillStyle = ink;
   ctx.font = `500 22px ${SANS_FONT}`;
-  ctx.fillText(brand.domain, padX, footerLineY + 150);
+  ctx.fillText(brand.domain, padX, isHorizontal ? 724 : H - 236 + 150);
 
   ctx.fillStyle = labelInk;
   ctx.font = `400 18px ${MONO_FONT}`;
-  ctx.fillText(data.passId, padX, footerLineY + 180);
+  ctx.fillText(data.passId, padX, isHorizontal ? 754 : H - 236 + 180);
 
   const qrBoxSize = 156;
   const qrX = W - padX - qrBoxSize;
-  const qrY = footerLineY + 34;
+  const qrY = isHorizontal ? 620 : H - 236 + 34;
 
   const qrCanvas = document.createElement("canvas");
   await QRCode.toCanvas(qrCanvas, brand.qrUrl, {
@@ -346,12 +359,13 @@ export async function renderCardFrontCanvas(
   return canvas;
 }
 
-// Vertical CR-80 card back with magnetic stripe and return notice
+// CR-80 card back with magnetic stripe and return notice
 export async function renderCardBackCanvas(
-  data: Pick<CardData, "theme" | "passId">
+  data: Pick<CardData, "theme" | "passId" | "orientation">
 ): Promise<HTMLCanvasElement> {
-  const W = 840;
-  const H = 1320;
+  const isHorizontal = data.orientation === "horizontal";
+  const W = isHorizontal ? 1320 : 840;
+  const H = isHorizontal ? 840 : 1320;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -377,7 +391,7 @@ export async function renderCardBackCanvas(
   ctx.fill();
   ctx.clip();
 
-  roundRectPath(ctx, W / 2 - 56, 34, 112, 18, 9);
+  roundRectPath(ctx, W / 2 - 56, isHorizontal ? 26 : 34, 112, 18, 9);
   ctx.fillStyle = isDark ? "#050608" : "#D4D4D8";
   ctx.fill();
   ctx.lineWidth = 1.5;
@@ -385,33 +399,49 @@ export async function renderCardBackCanvas(
   ctx.stroke();
 
   ctx.fillStyle = "#040507";
-  ctx.fillRect(0, 108, W, 86);
+  ctx.fillRect(0, isHorizontal ? 86 : 108, W, isHorizontal ? 92 : 86);
 
   if (logoImg) {
-    ctx.drawImage(logoImg, W / 2 - 80, 474, 160, 160);
+    const logoSize = isHorizontal ? 120 : 160;
+    ctx.drawImage(
+      logoImg,
+      W / 2 - logoSize / 2,
+      isHorizontal ? 296 : 474,
+      logoSize,
+      logoSize
+    );
   }
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = ink;
-  ctx.font = `600 40px ${SANS_FONT}`;
-  ctx.fillText(brand.name, W / 2, 692);
+  ctx.font = `600 ${isHorizontal ? 38 : 40}px ${SANS_FONT}`;
+  ctx.fillText(brand.name, W / 2, isHorizontal ? 464 : 692);
 
+  const ruleY = isHorizontal ? 614 : 1030;
   ctx.strokeStyle = rule;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(88, 1030);
-  ctx.lineTo(W - 88, 1030);
+  ctx.moveTo(88, ruleY);
+  ctx.lineTo(W - 88, ruleY);
   ctx.stroke();
 
   ctx.fillStyle = muted;
   ctx.font = `400 18px ${SANS_FONT}`;
-  ctx.fillText(`Property of ${brand.name}.`, W / 2, 1086);
-  ctx.fillText(`If found, contact ${brand.contactEmail}.`, W / 2, 1120);
+  ctx.fillText(`Property of ${brand.name}.`, W / 2, isHorizontal ? 668 : 1086);
+  ctx.fillText(
+    `If found, contact ${brand.contactEmail}.`,
+    W / 2,
+    isHorizontal ? 702 : 1120
+  );
 
   ctx.fillStyle = ink;
   ctx.font = `500 19px ${MONO_FONT}`;
-  ctx.fillText(`${data.passId}  ·  ${brand.domain}`, W / 2, 1184);
+  ctx.fillText(
+    `${data.passId}  ·  ${brand.domain}`,
+    W / 2,
+    isHorizontal ? 762 : 1184
+  );
 
   ctx.restore();
 

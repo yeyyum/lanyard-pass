@@ -72,7 +72,11 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
           [
             import("three"),
             renderCardFrontCanvas(data),
-            renderCardBackCanvas({ theme: data.theme, passId: data.passId }),
+            renderCardBackCanvas({
+              theme: data.theme,
+              passId: data.passId,
+              orientation: data.orientation,
+            }),
             renderLanyardStrapCanvas(),
           ]
         );
@@ -134,9 +138,10 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
         const strapTexR = strapTexL.clone();
         strapTexR.needsUpdate = true;
 
-        // CR-80 proportions matching the 840x1320 canvas
-        const cardW = 2.05;
-        const cardH = (cardW * 1320) / 840;
+        // CR-80 proportions matching 840x1320 (vertical) or 1320x840 (horizontal)
+        const isHorizontal = data.orientation === "horizontal";
+        const cardW = isHorizontal ? 3.15 : 2.05;
+        const cardH = isHorizontal ? (cardW * 840) / 1320 : (cardW * 1320) / 840;
         const cardD = 0.026;
 
         const edgeMat = new THREE.MeshStandardMaterial({
