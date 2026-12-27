@@ -26,6 +26,8 @@ interface VerletNode {
 }
 
 const AIR_DAMPING = 0.985;
+const STRAP_SLACK = 1.04;
+const MAX_STRETCH_RATIO = 1.14;
 
 export default function LanyardModal({ open, onClose, data }: LanyardModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -97,8 +99,8 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.15;
 
-        mount.innerHTML = "";
         mount.appendChild(renderer.domElement);
+        cleanupFns.push(() => renderer.domElement.remove());
 
         const scene = new THREE.Scene();
 
@@ -243,10 +245,17 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
 
         const leftRibbonGeo = buildRibbonGeo();
         const rightRibbonGeo = buildRibbonGeo();
-        scene.add(
-          new THREE.Mesh(leftRibbonGeo, strapMatL),
-          new THREE.Mesh(rightRibbonGeo, strapMatR)
-        );
+        const leftRibbonMesh = new THREE.Mesh(leftRibbonGeo, strapMatL);
+        const rightRibbonMesh = new THREE.Mesh(rightRibbonGeo, strapMatR);
+        scene.add(leftRibbonMesh, rightRibbonMesh);
+        const draggableObjects: import("three").Object3D[] = [
+          cardMesh,
+          collar,
+          ring,
+          hook,
+          leftRibbonMesh,
+          rightRibbonMesh,
+        ];
 
         const createChain = (
           startX: number,
@@ -260,7 +269,10 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           for (let i = 0; i <= SEGMENT_COUNT; i++) {
             const t = i / SEGMENT_COUNT;
             const x = startX + (endX - startX) * t;
-            const y = startY + (endY - startY) * t;
+            const y =
+              startY +
+              (endY - startY) * t -
+              Math.sin(Math.PI * t) * initialSag;
             const z = startZ + (endZ - startZ) * t;
             arr.push({ x, y, z, ox: x, oy: y, oz: z, pinned: i === 0 });
           }
@@ -269,9 +281,32 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
 
         const topY = 3.05;
         const claspRestY = 0.88;
+        const initialSag = 0.18;
         const leftChain = createChain(-0.82, topY, -0.04, 0, claspRestY, 0);
-        const rightChain = createChain(0.82, topY, 0.04, 0, claspRestY, 0);
-        const segLen = Math.hypot(0.82, claspRestY - topY, 0.04) / SEGMENT_COUNT;
+        const rightInitialChain = createChain(
+          0.82,
+          topY,
+          0.04,
+          0,
+          claspRestY,
+          0
+        );
+        const chainNodes = [
+          ...leftChain,
+          ...rightInitialChain.slice(0, SEGMENT_COUNT).reverse(),
+        ];
+        const rightChain = chainNodes.slice(SEGMENT_COUNT).reverse();
+        const claspNode = chainNodes[SEGMENT_COUNT];
+        const segLen =
+          (Math.hypot(0.82, claspRestY - topY, 0.04) / SEGMENT_COUNT) *
+          STRAP_SLACK;
+        const chainAnchors: import("three").Vector3[] = [
+          new THREE.Vector3(-0.82, topY, -0.04),
+          new THREE.Vector3(0.82, topY, 0.04),
+        ];
+        const baseChainLength = segLen * SEGMENT_COUNT;
+        const maxClaspReach = baseChainLength * MAX_STRETCH_RATIO;
+        let currentStretch = 1;
 
         let cardYaw = 0.14;
         let cardYawVel = 0;
@@ -279,20 +314,66 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
 
         const raycaster = new THREE.Raycaster();
         const pointerNdc = new THREE.Vector2();
-        const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+        const dragPlane = new THREE.Plane();
+        const cameraDirection = new THREE.Vector3();
         const intersectPoint = new THREE.Vector3();
+        const claspPosition = new THREE.Vector3();
+        const dragOffset = new THREE.Vector3();
+        const dragVelocity = new THREE.Vector3();
+        const lastDragTarget = new THREE.Vector3();
+        let pointerIsDown = false;
         let dragging = false;
+        let pointerStartX = 0;
+        let pointerStartY = 0;
         let lastDragX = 0;
-        const dragTarget = new THREE.Vector3(0, claspRestY, 0);
+        let lastDragTime = 0;
+        const dragTarget = new THREE.Vector3(
+          claspNode.x,
+          claspNode.y,
+          claspNode.z
+        );
+
+        const clampToChainReach = (point: import("three").Vector3) => {
+          for (let iteration = 0; iteration < 8; iteration++) {
+            for (const anchor of chainAnchors) {
+              const dx = point.x - anchor.x;
+              const dy = point.y - anchor.y;
+              const dz = point.z - anchor.z;
+              const distance = Math.hypot(dx, dy, dz);
+              if (distance > maxClaspReach) {
+                const scale = maxClaspReach / distance;
+                point.set(
+                  anchor.x + dx * scale,
+                  anchor.y + dy * scale,
+                  anchor.z + dz * scale
+                );
+              }
+            }
+          }
+          return point;
+        };
+
+        const getRequiredStretch = (point: import("three").Vector3) => {
+          let stretch = 1;
+          for (const anchor of chainAnchors) {
+            const distance = Math.hypot(
+              point.x - anchor.x,
+              point.y - anchor.y,
+              point.z - anchor.z
+            );
+            stretch = Math.max(stretch, distance / baseChainLength);
+          }
+          return Math.min(MAX_STRETCH_RATIO, stretch);
+        };
+
+        const applyImpulse = (strength: number) => {
+          claspNode.ox -= 0.055 * strength;
+          claspNode.oz -= 0.02 * strength;
+          cardYawVel += 0.1 * strength;
+        };
 
         const triggerImpulse = () => {
-          const endL = leftChain[SEGMENT_COUNT];
-          const endR = rightChain[SEGMENT_COUNT];
-          endL.ox -= 0.14;
-          endR.ox -= 0.14;
-          endL.oz -= 0.05;
-          endR.oz -= 0.05;
-          cardYawVel += 6.2;
+          applyImpulse(2.4);
         };
 
         const triggerFlip = () => {
@@ -341,6 +422,7 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
 
           posAttr.needsUpdate = true;
           geo.computeVertexNormals();
+          geo.computeBoundingSphere();
         };
 
         const constrainSegment = (a: VerletNode, b: VerletNode, target: number) => {
@@ -368,16 +450,26 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           }
         };
 
-        const updateChainPhysics = (chain: VerletNode[], anchorX: number, anchorY: number, anchorZ: number) => {
-          chain[0].x = anchorX;
-          chain[0].y = anchorY;
-          chain[0].z = anchorZ;
-          chain[0].ox = anchorX;
-          chain[0].oy = anchorY;
-          chain[0].oz = anchorZ;
+        const updateChainPhysics = (stretch: number) => {
+          const leftAnchor = chainNodes[0];
+          leftAnchor.x = -0.82;
+          leftAnchor.y = topY;
+          leftAnchor.z = -0.04;
+          leftAnchor.ox = leftAnchor.x;
+          leftAnchor.oy = leftAnchor.y;
+          leftAnchor.oz = leftAnchor.z;
 
-          for (let i = 1; i <= SEGMENT_COUNT; i++) {
-            const p = chain[i];
+          const rightAnchor = chainNodes[chainNodes.length - 1];
+          rightAnchor.x = 0.82;
+          rightAnchor.y = topY;
+          rightAnchor.z = 0.04;
+          rightAnchor.ox = rightAnchor.x;
+          rightAnchor.oy = rightAnchor.y;
+          rightAnchor.oz = rightAnchor.z;
+
+          for (let i = 1; i < chainNodes.length - 1; i++) {
+            const p = chainNodes[i];
+            if (p.pinned) continue;
             const vx = (p.x - p.ox) * AIR_DAMPING;
             const vy = (p.y - p.oy) * AIR_DAMPING - 0.0035;
             const vz = (p.z - p.oz) * AIR_DAMPING;
@@ -391,9 +483,13 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
             p.z += vz;
           }
 
-          for (let iter = 0; iter < 4; iter++) {
-            for (let i = 0; i < SEGMENT_COUNT; i++) {
-              constrainSegment(chain[i], chain[i + 1], segLen);
+          for (let iter = 0; iter < 6; iter++) {
+            for (let i = 0; i < chainNodes.length - 1; i++) {
+              constrainSegment(
+                chainNodes[i],
+                chainNodes[i + 1],
+                segLen * stretch
+              );
             }
           }
         };
@@ -404,49 +500,102 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
           raycaster.setFromCamera(pointerNdc, camera);
-          const hits = raycaster.intersectObject(cardMesh);
-          if (hits.length > 0) {
-            dragging = true;
-            lastDragX = e.clientX;
-            renderer.domElement.setPointerCapture(e.pointerId);
-          }
+          const hit = raycaster.intersectObjects(draggableObjects, false)[0];
+          if (!hit) return;
+
+          pointerIsDown = true;
+          dragging = false;
+          pointerStartX = e.clientX;
+          pointerStartY = e.clientY;
+          lastDragX = e.clientX;
+          lastDragTime = e.timeStamp;
+          dragVelocity.set(0, 0, 0);
+          claspPosition.set(claspNode.x, claspNode.y, claspNode.z);
+          dragTarget.copy(claspPosition);
+          lastDragTarget.copy(claspPosition);
+          dragOffset.copy(claspPosition).sub(hit.point);
+          camera.getWorldDirection(cameraDirection);
+          dragPlane.setFromNormalAndCoplanarPoint(cameraDirection, hit.point);
+          renderer.domElement.style.cursor = "grabbing";
+          renderer.domElement.setPointerCapture(e.pointerId);
         };
 
         const onPointerMove = (e: PointerEvent) => {
-          if (!dragging) return;
-          const dx = e.clientX - lastDragX;
-          lastDragX = e.clientX;
-          cardYawVel += dx * 0.012;
+          if (!pointerIsDown) return;
+          if (
+            !dragging &&
+            Math.hypot(e.clientX - pointerStartX, e.clientY - pointerStartY) < 4
+          ) {
+            return;
+          }
+
+          dragging = true;
+          claspNode.pinned = true;
 
           const rect = renderer.domElement.getBoundingClientRect();
           pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
           pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
           raycaster.setFromCamera(pointerNdc, camera);
           if (raycaster.ray.intersectPlane(dragPlane, intersectPoint)) {
-            dragTarget.copy(intersectPoint);
+            const dx = e.clientX - lastDragX;
+            dragTarget
+              .copy(intersectPoint)
+              .add(dragOffset);
+            clampToChainReach(dragTarget);
+
+            const elapsed = Math.max(1, e.timeStamp - lastDragTime);
+            dragVelocity
+              .copy(dragTarget)
+              .sub(lastDragTarget)
+              .multiplyScalar(16.67 / elapsed);
+            const speed = dragVelocity.length();
+            if (speed > 0.14) dragVelocity.multiplyScalar(0.14 / speed);
+
+            cardYawVel = Math.max(
+              -0.18,
+              Math.min(0.18, cardYawVel + dx * 0.0008)
+            );
+            lastDragX = e.clientX;
+            lastDragTime = e.timeStamp;
+            lastDragTarget.copy(dragTarget);
           }
         };
 
-        const onPointerUp = (e: PointerEvent) => {
-          if (dragging) {
-            dragging = false;
-            try {
-              renderer.domElement.releasePointerCapture(e.pointerId);
-            } catch {}
+        const finishPointer = (e: PointerEvent, swayOnClick: boolean) => {
+          if (!pointerIsDown) return;
+          pointerIsDown = false;
+          const wasDragging = dragging;
+          dragging = false;
+          claspNode.pinned = false;
+
+          if (wasDragging) {
+            claspNode.ox = claspNode.x - dragVelocity.x;
+            claspNode.oy = claspNode.y - dragVelocity.y;
+            claspNode.oz = claspNode.z - dragVelocity.z;
+          } else if (swayOnClick) {
+            applyImpulse(0.45);
           }
+
+          if (renderer.domElement.hasPointerCapture(e.pointerId)) {
+            renderer.domElement.releasePointerCapture(e.pointerId);
+          }
+          renderer.domElement.style.cursor = "grab";
         };
+        const onPointerUp = (e: PointerEvent) => finishPointer(e, true);
+        const onPointerCancel = (e: PointerEvent) => finishPointer(e, false);
 
         const dom = renderer.domElement;
+        dom.style.cursor = "grab";
         dom.addEventListener("pointerdown", onPointerDown);
         dom.addEventListener("pointermove", onPointerMove);
         dom.addEventListener("pointerup", onPointerUp);
-        dom.addEventListener("pointercancel", onPointerUp);
+        dom.addEventListener("pointercancel", onPointerCancel);
 
         cleanupFns.push(() => {
           dom.removeEventListener("pointerdown", onPointerDown);
           dom.removeEventListener("pointermove", onPointerMove);
           dom.removeEventListener("pointerup", onPointerUp);
-          dom.removeEventListener("pointercancel", onPointerUp);
+          dom.removeEventListener("pointercancel", onPointerCancel);
         });
 
         setLoading(false);
@@ -455,24 +604,18 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           rafId = requestAnimationFrame(animate);
 
           if (dragging) {
-            const endL = leftChain[SEGMENT_COUNT];
-            const endR = rightChain[SEGMENT_COUNT];
-            endL.x = dragTarget.x - 0.82;
-            endL.y = dragTarget.y;
-            endL.z = dragTarget.z;
-            endR.x = dragTarget.x + 0.82;
-            endR.y = dragTarget.y;
-            endR.z = dragTarget.z;
+            claspNode.x = dragTarget.x;
+            claspNode.y = dragTarget.y;
+            claspNode.z = dragTarget.z;
+            claspNode.ox = claspNode.x;
+            claspNode.oy = claspNode.y;
+            claspNode.oz = claspNode.z;
+            currentStretch += (getRequiredStretch(dragTarget) - currentStretch) * 0.2;
+          } else {
+            currentStretch += (1 - currentStretch) * 0.04;
           }
 
-          updateChainPhysics(leftChain, -0.82, topY, -0.04);
-          updateChainPhysics(rightChain, 0.82, topY, 0.04);
-
-          const endL = leftChain[SEGMENT_COUNT];
-          const endR = rightChain[SEGMENT_COUNT];
-          const claspX = (endL.x + endR.x) * 0.5;
-          const claspY = (endL.y + endR.y) * 0.5 - 0.14;
-          const claspZ = (endL.z + endR.z) * 0.5;
+          updateChainPhysics(currentStretch);
 
           cardYaw += cardYawVel;
           cardYawVel *= 0.86;
@@ -484,7 +627,7 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           cardPivot.rotation.x += (0 - cardPivot.rotation.x) * 0.1;
           cardPivot.rotation.z += (cardYaw - cardPivot.rotation.z) * 0.1;
 
-          cardPivot.position.set(claspX, claspY, claspZ);
+          cardPivot.position.set(claspNode.x, claspNode.y - 0.08, claspNode.z);
 
           updateRibbon(leftRibbonGeo, leftChain, -1);
           updateRibbon(rightRibbonGeo, rightChain, 1);
@@ -558,7 +701,6 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
       >
         <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
             <h2 className="text-sm font-medium text-zinc-100">
               3D Lanyard Preview
             </h2>
