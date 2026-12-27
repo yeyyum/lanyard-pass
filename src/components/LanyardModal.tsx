@@ -97,7 +97,7 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(width, height);
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.1;
+        renderer.toneMappingExposure = 1.25;
 
         mount.innerHTML = "";
         mount.appendChild(renderer.domElement);
@@ -107,19 +107,23 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
         const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 50);
         camera.position.set(0, -0.35, 9.6);
 
-        scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+        scene.add(new THREE.AmbientLight(0xffffff, 0.85));
 
-        const keyLight = new THREE.DirectionalLight(0xffffff, 1.55);
-        keyLight.position.set(3.8, 5.5, 6.2);
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
+        keyLight.position.set(3.5, 6.0, 7.0);
         scene.add(keyLight);
 
-        const rimLight = new THREE.DirectionalLight(0x8ec5ff, 0.75);
-        rimLight.position.set(-4.5, 2.2, -3.6);
+        const rimLight = new THREE.DirectionalLight(0x90c2ff, 1.1);
+        rimLight.position.set(-5.0, 3.5, -4.0);
         scene.add(rimLight);
 
-        const fillLight = new THREE.DirectionalLight(0xe4e4e7, 0.45);
-        fillLight.position.set(-2.5, -3.0, 4.0);
+        const fillLight = new THREE.DirectionalLight(0xf4f4f6, 0.65);
+        fillLight.position.set(-3.0, -3.5, 4.5);
         scene.add(fillLight);
+
+        const underLight = new THREE.DirectionalLight(0xffffff, 0.35);
+        underLight.position.set(0, -6.0, 2.0);
+        scene.add(underLight);
 
         const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
@@ -148,18 +152,18 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
 
         const edgeMat = new THREE.MeshStandardMaterial({
           color: data.theme === "dark" ? 0x1c1e24 : 0xd4d4d8,
-          roughness: 0.45,
-          metalness: 0.08,
+          roughness: 0.35,
+          metalness: 0.15,
         });
         const frontMat = new THREE.MeshStandardMaterial({
           map: frontTex,
-          roughness: 0.48,
-          metalness: 0.04,
+          roughness: 0.38,
+          metalness: 0.06,
         });
         const backMat = new THREE.MeshStandardMaterial({
           map: backTex,
-          roughness: 0.5,
-          metalness: 0.04,
+          roughness: 0.4,
+          metalness: 0.06,
         });
 
         const cardGeo = new THREE.BoxGeometry(cardW, cardH, cardD);
@@ -174,9 +178,9 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
         cardMesh.position.y = -(cardH / 2 + 0.14);
 
         const metalMat = new THREE.MeshStandardMaterial({
-          color: 0xb8bec8,
-          metalness: 0.9,
-          roughness: 0.22,
+          color: 0xc5ccd6,
+          metalness: 0.95,
+          roughness: 0.16,
         });
 
         const collarGeo = new THREE.BoxGeometry(0.32, 0.16, 0.09);
@@ -228,14 +232,14 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
 
         const strapMatL = new THREE.MeshStandardMaterial({
           map: strapTexL,
-          roughness: 0.82,
-          metalness: 0.05,
+          roughness: 0.75,
+          metalness: 0.08,
           side: THREE.DoubleSide,
         });
         const strapMatR = new THREE.MeshStandardMaterial({
           map: strapTexR,
-          roughness: 0.82,
-          metalness: 0.05,
+          roughness: 0.75,
+          metalness: 0.08,
           side: THREE.DoubleSide,
         });
 
@@ -267,9 +271,9 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
 
         const topY = 3.05;
         const claspRestY = 0.88;
-        const leftChain = createChain(-0.82, topY, -0.04, 0, claspRestY, 0);
-        const rightChain = createChain(0.82, topY, 0.04, 0, claspRestY, 0);
-        const segLen = Math.hypot(0.82, claspRestY - topY, 0.04) / SEGMENT_COUNT;
+        const leftChain = createChain(-0.88, topY, -0.06, -0.12, claspRestY, 0);
+        const rightChain = createChain(0.88, topY, 0.06, 0.12, claspRestY, 0);
+        const segLen = Math.hypot(0.76, claspRestY - topY, 0.06) / SEGMENT_COUNT;
 
         let cardYaw = 0.14;
         let cardYawVel = 0;
@@ -369,101 +373,86 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
         };
 
         const stepPhysics = (time: number) => {
-          const wind = Math.sin(time * 0.0015) * 0.0012;
+          const wind = Math.sin(time * 0.0015) * 0.0008;
 
-          for (const chain of [leftChain, rightChain]) {
+          const updateChainPhysics = (chain: VerletNode[]) => {
             for (let i = 1; i <= SEGMENT_COUNT; i++) {
               const node = chain[i];
-              if (node.pinned) continue;
-              const vx = (node.x - node.ox) * AIR_DAMPING;
-              const vy = (node.y - node.oy) * AIR_DAMPING;
-              const vz = (node.z - node.oz) * AIR_DAMPING;
+              const vx = node.x - node.ox;
+              const vy = node.y - node.oy;
+              const vz = node.z - node.oz;
+
               node.ox = node.x;
               node.oy = node.y;
               node.oz = node.z;
-              node.x += vx + wind;
-              node.y += vy - 0.0032;
-              node.z += vz;
+
+              node.x += vx * AIR_DAMPING + wind;
+              node.y += vy * AIR_DAMPING - 0.0042; // gravity
+              node.z += vz * AIR_DAMPING;
             }
+          };
+
+          updateChainPhysics(leftChain);
+          updateChainPhysics(rightChain);
+
+          // Pin attachment points to neck anchor
+          leftChain[0].x = -0.88; leftChain[0].y = topY; leftChain[0].z = -0.06;
+          rightChain[0].x = 0.88; rightChain[0].y = topY; rightChain[0].z = 0.06;
+
+          // Merge bottom ends smoothly into card clasp attachment
+          const endL = leftChain[SEGMENT_COUNT];
+          const endR = rightChain[SEGMENT_COUNT];
+          if (!dragging) {
+            const targetX = cardPivot.position.x;
+            const targetY = cardPivot.position.y + 0.14;
+            const targetZ = cardPivot.position.z;
+            endL.x += (targetX - 0.12 - endL.x) * 0.25;
+            endL.y += (targetY - endL.y) * 0.25;
+            endL.z += (targetZ - endL.z) * 0.25;
+            endR.x += (targetX + 0.12 - endR.x) * 0.25;
+            endR.y += (targetY - endR.y) * 0.25;
+            endR.z += (targetZ - endR.z) * 0.25;
           }
 
-          if (dragging) {
-            const endL = leftChain[SEGMENT_COUNT];
-            const endR = rightChain[SEGMENT_COUNT];
-            endL.x = dragTarget.x - 0.12;
-            endL.y = dragTarget.y;
-            endL.z = dragTarget.z;
-            endR.x = dragTarget.x + 0.12;
-            endR.y = dragTarget.y;
-            endR.z = dragTarget.z;
-          }
-
+          // Relaxation passes
           for (let iter = 0; iter < 4; iter++) {
             for (let i = 0; i < SEGMENT_COUNT; i++) {
-              const nextIdx = Math.min(SEGMENT_COUNT, i + 1);
-              const lA = leftChain[i];
-              const lB = leftChain[nextIdx];
-              const rA = rightChain[i];
-              const rB = rightChain[nextIdx];
-              const lDist = Math.hypot(lB.x - lA.x, lB.y - lA.y, lB.z - lA.z) || 0.0001;
-              const rDist = Math.hypot(rB.x - rA.x, rB.y - rA.y, rB.z - rA.z) || 0.0001;
-              const lDiff = (segLen - lDist) / lDist;
-              const rDiff = (segLen - rDist) / rDist;
-
-              if (!lA.pinned && !lB.pinned) {
-                lA.x -= (lB.x - lA.x) * lDiff * 0.5;
-                lA.y -= (lB.y - lA.y) * lDiff * 0.5;
-                lA.z -= (lB.z - lA.z) * lDiff * 0.5;
-                lB.x += (lB.x - lA.x) * lDiff * 0.5;
-                lB.y += (lB.y - lA.y) * lDiff * 0.5;
-                lB.z += (lB.z - lA.z) * lDiff * 0.5;
-              } else if (lA.pinned && !lB.pinned) {
-                lB.x += (lB.x - lA.x) * lDiff;
-                lB.y += (lB.y - lA.y) * lDiff;
-                lB.z += (lB.z - lA.z) * lDiff;
-              }
-
-              if (!rA.pinned && !rB.pinned) {
-                rA.x -= (rB.x - rA.x) * rDiff * 0.5;
-                rA.y -= (rB.y - rA.y) * rDiff * 0.5;
-                rA.z -= (rB.z - rA.z) * rDiff * 0.5;
-                rB.x += (rB.x - rA.x) * rDiff * 0.5;
-                rB.y += (rB.y - rA.y) * rDiff * 0.5;
-                rB.z += (rB.z - rA.x) * rDiff * 0.5;
-              } else if (rA.pinned && !rB.pinned) {
-                rB.x += (rB.x - rA.x) * rDiff;
-                rB.y += (rB.y - rA.y) * rDiff;
-                rB.z += (rB.z - rA.z) * rDiff;
-              }
-
-              const crossDx = rightChain[i].x - leftChain[i].x;
-              const crossDz = rightChain[i].z - leftChain[i].z;
-              const crossDist = Math.hypot(crossDx, crossDz) || 0.0001;
-              const targetCrossW = 0.24;
-              const crossDiff = (targetCrossW - crossDist) / crossDist * 0.35;
-              if (!leftChain[i].pinned && !rightChain[i].pinned) {
-                leftChain[i].x -= crossDx * crossDiff * 0.5;
-                leftChain[i].z -= crossDz * crossDiff * 0.5;
-                rightChain[i].x += crossDx * crossDiff * 0.5;
-                rightChain[i].z += crossDz * crossDiff * 0.5;
-              }
+              constns(leftChain[i], leftChain[i + 1], segLen);
+              constns(rightChain[i], rightChain[i + 1], segLen);
             }
 
-            for (let i = 0; i < SEGMENT_COUNT; i++) {
-              const nextIdx = Math.min(SEGMENT_COUNT, i + 1);
-              constrainSegment(leftChain[i], leftChain[nextIdx], segLen);
-              constrainSegment(rightChain[i], rightChain[nextIdx], segLen);
+            // Mutual repulsion between left and right ribbons to prevent clipping/tangling
+            for (let i = 1; i < SEGMENT_COUNT; i++) {
+              const nl = leftChain[i];
+              const nr = rightChain[i];
+              const dx = nr.x - nl.x;
+              const dy = nr.y - nl.y;
+              const dz = nr.z - nl.z;
+              const dist = Math.hypot(dx, dy, dz);
+              const minSep = 0.22;
+              if (dist < minSep && dist > 0.0001) {
+                const push = (minSep - dist) / dist * 0.5;
+                nl.x -= dx * push;
+                nl.y -= dy * push;
+                nl.z -= dz * push;
+                nr.x += dx * push;
+                nr.y += dy * push;
+                nr.z += dz * push;
+              }
             }
           }
         };
+
+        const constns = constrainSegment;
 
         const onPointerDown = (e: PointerEvent) => {
           const rect = renderer.domElement.getBoundingClientRect();
           pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
           pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
           raycaster.setFromCamera(pointerNdc, camera);
-          const intersects = raycaster.intersectObject(cardMesh);
-          if (intersects.length > 0) {
+
+          const hits = raycaster.intersectObject(cardMesh);
+          if (hits.length > 0) {
             dragging = true;
             lastDragX = e.clientX;
             renderer.domElement.setPointerCapture(e.pointerId);
@@ -471,17 +460,19 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
         };
 
         const onPointerMove = (e: PointerEvent) => {
-          if (!dragging) return;
-          const dx = e.clientX - lastDragX;
-          lastDragX = e.clientX;
-          cardYawVel += dx * 0.008;
-
           const rect = renderer.domElement.getBoundingClientRect();
           pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
           pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-          raycaster.setFromCamera(pointerNdc, camera);
-          if (raycaster.ray.intersectPlane(dragPlane, intersectPoint)) {
-            dragTarget.copy(intersectPoint);
+
+          if (dragging) {
+            const dx = e.clientX - lastDragX;
+            lastDragX = e.clientX;
+            cardYawVel += dx * 0.012;
+
+            raycaster.setFromCamera(pointerNdc, camera);
+            if (raycaster.ray.intersectPlane(dragPlane, intersectPoint)) {
+              dragTarget.copy(intersectPoint);
+            }
           }
         };
 
@@ -494,55 +485,61 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
           }
         };
 
-        renderer.domElement.addEventListener("pointerdown", onPointerDown);
-        renderer.domElement.addEventListener("pointermove", onPointerMove);
-        renderer.domElement.addEventListener("pointerup", onPointerUp);
-        renderer.domElement.addEventListener("pointercancel", onPointerUp);
+        const domElem = renderer.domElement;
+        domElem.addEventListener("pointerdown", onPointerDown);
+        domElem.addEventListener("pointermove", onPointerMove);
+        domElem.addEventListener("pointerup", onPointerUp);
+        domElem.addEventListener("pointercancel", onPointerUp);
 
         cleanupFns.push(() => {
-          renderer.domElement.removeEventListener("pointerdown", onPointerDown);
-          renderer.domElement.removeEventListener("pointermove", onPointerMove);
-          renderer.domElement.removeEventListener("pointerup", onPointerUp);
-          renderer.domElement.removeEventListener("pointercancel", onPointerUp);
+          domElem.removeEventListener("pointerdown", onPointerDown);
+          domElem.removeEventListener("pointermove", onPointerMove);
+          domElem.removeEventListener("pointerup", onPointerUp);
+          domElem.removeEventListener("pointercancel", onPointerUp);
+          renderer.dispose();
         });
 
         let lastTime = performance.now();
-        const animate = (now: number) => {
-          if (cancelled) return;
-          const dt = Math.min((now - lastTime) / 1000, 0.1);
-          lastTime = now;
 
-          stepPhysics(now);
+        const animate = (time: number) => {
+          if (cancelled) return;
+          rafId = requestAnimationFrame(animate);
+
+          const delta = Math.min(0.033, (time - lastTime) * 0.001);
+          lastTime = time;
+
+          stepPhysics(time);
+
           updateRibbon(leftRibbonGeo, leftChain, -1);
           updateRibbon(rightRibbonGeo, rightChain, 1);
 
+          // Position card pivot at bottom anchor of chains
           const claspL = leftChain[SEGMENT_COUNT];
           const claspR = rightChain[SEGMENT_COUNT];
-          const claspMidX = (claspL.x + claspR.x) * 0.5;
-          const claspMidY = (claspL.y + claspR.y) * 0.5;
-          const claspMidZ = (claspL.z + claspR.z) * 0.5;
+          const avgX = (claspL.x + claspR.x) * 0.5;
+          const avgY = (claspL.y + claspR.y) * 0.5 - 0.14;
+          const avgZ = (claspL.z + claspR.z) * 0.5;
 
-          cardPivot.position.set(claspMidX, claspMidY - 0.14, claspMidZ);
+          cardPivot.position.set(avgX, avgY, avgZ);
 
-          cardYawVel *= Math.pow(0.9, dt * 60);
-          cardYaw += cardYawVel * dt;
-          cardYaw *= 0.985;
+          cardYawVel *= 0.92;
+          cardYaw += cardYawVel * delta;
+          cardYaw *= 0.95; // rest center
 
           const currentFlip = cardPivot.rotation.y;
-          const flipDiff = flipTarget - currentFlip;
-          cardPivot.rotation.y += flipDiff * Math.min(1, dt * 10);
+          const diffFlip = flipTarget - currentFlip;
+          cardPivot.rotation.y += diffFlip * 10 * delta;
           cardPivot.rotation.y += cardYaw;
 
-          const targetRoll = (claspR.x - claspL.x) * 0.15;
-          cardRoll += (targetRoll - cardRoll) * Math.min(1, dt * 15);
+          const targetRoll = (claspR.x - claspL.x) * 0.35;
+          cardRoll += (targetRoll - cardRoll) * 15 * delta;
           cardPivot.rotation.z = cardRoll;
 
-          const targetPitch = (claspMidY - claspRestY) * 0.2;
-          cardPitch += (targetPitch - cardPitch) * Math.min(1, dt * 15);
+          const targetPitch = (avgY - claspRestY) * 0.2;
+          cardPitch += (targetPitch - cardPitch) * 15 * delta;
           cardPivot.rotation.x = cardPitch;
 
           renderer.render(scene, camera);
-          rafId = requestAnimationFrame(animate);
         };
 
         rafId = requestAnimationFrame(animate);
@@ -563,7 +560,7 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
       cancelAnimationFrame(rafId);
       cleanupFns.forEach((fn) => fn());
     };
-  }, [data]);
+  }, [open, data]);
 
   const handleDownload = async () => {
     if (downloading) return;
@@ -575,80 +572,97 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
     }
   };
 
+  if (!open) return null;
+
   return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="relative w-full max-w-lg bg-[#12141a] border border-[#262a35] rounded-2xl shadow-2xl overflow-hidden flex flex-col">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#262a35]">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-mono uppercase tracking-wider text-zinc-400">
-              {brand.name} Pass
-            </span>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
+      <div className="relative w-full max-w-xl bg-zinc-950/90 border border-zinc-800/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800/80 bg-zinc-900/50">
+          <div>
+            <h3 className="text-sm font-medium text-zinc-200">
+              {brand.name} Lanyard Pass
+            </h3>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              interactive 3d pass with verlet physics
+            </p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <button
               onClick={() => actionsRef.current?.impulse()}
-              title="Shake"
-              className="p-2 text-zinc-400 hover:text-zinc-100 hover:bg-[#1c2029] rounded-lg transition-colors cursor-pointer"
+              className="p-2 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 rounded-lg transition"
+              title="swing card"
             >
               <RefreshCw className="w-4 h-4" />
             </button>
             <button
               onClick={() => actionsRef.current?.flip()}
-              title="Flip Card"
-              className="p-2 text-zinc-400 hover:text-zinc-100 hover:bg-[#1c2029] rounded-lg transition-colors cursor-pointer"
+              className="p-2 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 rounded-lg transition"
+              title="flip card"
             >
-              <RotateCw className="w-4 h-4" />
-            </button>
-            <button
-              onClick={handleDownload}
-              disabled={downloading}
-              title="Download PNG"
-              className="p-2 text-zinc-400 hover:text-zinc-100 hover:bg-[#1c2029] rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <Download className="w-4 h-4" />
+              {isFlipped ? (
+                <RotateCcw className="w-4 h-4" />
+              ) : (
+                <RotateCw className="w-4 h-4" />
+              )}
             </button>
             <button
               onClick={onClose}
-              title="Close"
-              className="p-2 text-zinc-400 hover:text-zinc-100 hover:bg-[#1c2029] rounded-lg transition-colors cursor-pointer ml-1"
+              className="p-2 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 rounded-lg transition"
+              title="close"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="relative w-full h-[460px] bg-[#0a0c10] flex items-center justify-center">
+        {/* Viewport */}
+        <div
+          ref={containerRef}
+          className="relative w-full h-[480px] sm:h-[540px] flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
+        >
           {loading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-[#0a0c10]/80 z-10">
-              <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+            <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/60 backdrop-blur-sm z-10">
+              <div className="flex flex-col items-center gap-3">
+                <div className="w-6 h-6 border-2 border-zinc-500 border-t-zinc-200 rounded-full animate-spin" />
+                <span className="text-xs text-zinc-400">
+                  loading 3d physics...
+                </span>
+              </div>
             </div>
           )}
 
           {webglError && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#0a0c10] z-10">
-              <p className="text-sm text-zinc-400 mb-3">
-                WebGL initialization failed or is disabled in your browser.
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-zinc-950 z-10">
+              <p className="text-sm text-red-400 mb-2">
+                webgl failed to initialize.
+              </p>
+              <p className="text-xs text-zinc-400 mb-4">
+                try enabling hardware acceleration in your browser.
               </p>
               <button
-                onClick={() => window.location.reload()}
-                className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors"
+                onClick={onClose}
+                className="px-4 py-2 bg-zinc-800 text-zinc-200 text-xs rounded-lg hover:bg-zinc-700 transition"
               >
-                Reload Page
+                close modal
               </button>
             </div>
           )}
-
-          <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
         </div>
 
-        <div className="px-5 py-3 bg-[#0e1017] border-t border-[#262a35] flex items-center justify-between text-xs text-zinc-500">
-          <span>drag to spin / click buttons to interact</span>
-          <span className="font-mono text-zinc-400">{data.passId}</span>
+        {/* Footer */}
+        <div className="flex items-center justify-between px-6 py-4 border-t border-zinc-800/80 bg-zinc-900/50">
+          <span className="text-xs text-zinc-400">
+            drag card to swing, click icons above to interact
+          </span>
+          <button
+            onClick={handleDownload}
+            disabled={downloading}
+            className="flex items-center gap-2 px-4 py-2 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium rounded-xl transition disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {downloading ? "rendering..." : "download png"}
+          </button>
         </div>
       </div>
     </div>,
