@@ -483,7 +483,7 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           leftAnchor.oy = leftAnchor.y;
           leftAnchor.oz = leftAnchor.z;
 
-          const rightAnchor = rightChain[rightChain.length - 1];
+          const rightAnchor = rightChain[0];
           rightAnchor.x = 0.82;
           rightAnchor.y = topY;
           rightAnchor.z = 0.04;
@@ -686,7 +686,6 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
               } else if (timestamp - bottomHoldStartTime > 5000) {
                 isBroken = true;
                 leftChain[leftChain.length - 1].pinned = false;
-                rightChain[0].pinned = false;
                 bottomHoldStartTime = 0;
               }
             } else {
