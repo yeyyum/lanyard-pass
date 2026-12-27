@@ -257,6 +257,10 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           rightRibbonMesh,
         ];
 
+        const topY = 3.05;
+        const claspRestY = 0.88;
+        const initialSag = 0.18;
+
         const createChain = (
           startX: number,
           startY: number,
@@ -279,11 +283,8 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           return arr;
         };
 
-        const topY = 3.05;
-        const claspRestY = 0.88;
-        const initialSag = 0.18;
-        const leftChain = createChain(-0.82, topY, -0.04, 0, claspRestY, 0);
-        const rightInitialChain = createChain(
+        let leftChain = createChain(-0.82, topY, -0.04, 0, claspRestY, 0);
+        let rightInitialChain = createChain(
           0.82,
           topY,
           0.04,
@@ -291,12 +292,13 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           claspRestY,
           0
         );
-        const chainNodes = [
+        let chainNodes = [
           ...leftChain,
           ...rightInitialChain.slice(0, SEGMENT_COUNT).reverse(),
         ];
-        const rightChain = chainNodes.slice(SEGMENT_COUNT).reverse();
-        const claspNode = chainNodes[SEGMENT_COUNT];
+        let rightChain = chainNodes.slice(SEGMENT_COUNT).reverse();
+        let claspNode = chainNodes[SEGMENT_COUNT];
+
         const segLen =
           (Math.hypot(0.82, claspRestY - topY, 0.04) / SEGMENT_COUNT) *
           STRAP_SLACK;
@@ -311,6 +313,27 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
         let cardYaw = 0.14;
         let cardYawVel = 0;
         let flipTarget = 0;
+
+        let isBroken = false;
+        let bottomHoldStartTime = 0;
+        let respawning = false;
+        let respawnProgress = 1;
+        let respawnStartPos = new THREE.Vector3();
+        let respawnStartRotY = 0;
+
+        const resetLanyardState = () => {
+          leftChain = createChain(-0.82, topY, -0.04, 0, claspRestY, 0);
+          rightInitialChain = createChain(0.82, topY, 0.04, 0, claspRestY, 0);
+          chainNodes = [
+            ...leftChain,
+            ...rightInitialChain.slice(0, SEGMENT_COUNT).reverse(),
+          ];
+          rightChain = chainNodes.slice(SEGMENT_COUNT).reverse();
+          claspNode = chainNodes[SEGMENT_COUNT];
+          isBroken = false;
+          bottomHoldStartTime = 0;
+          currentStretch = 1;
+        };
 
         const raycaster = new THREE.Raycaster();
         const pointerNdc = new THREE.Vector2();
@@ -367,6 +390,7 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
         };
 
         const applyImpulse = (strength: number) => {
+          if (isBroken) return;
           claspNode.ox -= 0.055 * strength;
           claspNode.oz -= 0.02 * strength;
           cardYawVel += 0.1 * strength;
@@ -450,8 +474,8 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           }
         };
 
-        const updateChainPhysics = (stretch: number) => {
-          const leftAnchor = chainNodes[0];
+        const updateChainPhysics = (stretch: number, broken: boolean) => {
+          const leftAnchor = leftChain[0];
           leftAnchor.x = -0.82;
           leftAnchor.y = topY;
           leftAnchor.z = -0.04;
@@ -459,7 +483,7 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           leftAnchor.oy = leftAnchor.y;
           leftAnchor.oz = leftAnchor.z;
 
-          const rightAnchor = chainNodes[chainNodes.length - 1];
+          const rightAnchor = rightChain[rightChain.length - 1];
           rightAnchor.x = 0.82;
           rightAnchor.y = topY;
           rightAnchor.z = 0.04;
@@ -467,34 +491,54 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           rightAnchor.oy = rightAnchor.y;
           rightAnchor.oz = rightAnchor.z;
 
-          for (let i = 1; i < chainNodes.length - 1; i++) {
-            const p = chainNodes[i];
+          for (let i = 1; i < leftChain.length; i++) {
+            const p = leftChain[i];
             if (p.pinned) continue;
             const vx = (p.x - p.ox) * AIR_DAMPING;
-            const vy = (p.y - p.oy) * AIR_DAMPING - 0.0035;
+            const vy = (p.y - p.oy) * AIR_DAMPING - (broken ? 0.008 : 0.0035);
             const vz = (p.z - p.oz) * AIR_DAMPING;
-
             p.ox = p.x;
             p.oy = p.y;
             p.oz = p.z;
+            p.x += vx;
+            p.y += vy;
+            p.z += vz;
+          }
 
+          for (let i = 0; i < rightChain.length - 1; i++) {
+            const p = rightChain[i];
+            if (p.pinned) continue;
+            const vx = (p.x - p.ox) * AIR_DAMPING;
+            const vy = (p.y - p.oy) * AIR_DAMPING - (broken ? 0.008 : 0.0035);
+            const vz = (p.z - p.oz) * AIR_DAMPING;
+            p.ox = p.x;
+            p.oy = p.y;
+            p.oz = p.z;
             p.x += vx;
             p.y += vy;
             p.z += vz;
           }
 
           for (let iter = 0; iter < 6; iter++) {
-            for (let i = 0; i < chainNodes.length - 1; i++) {
+            for (let i = 0; i < leftChain.length - 1; i++) {
               constrainSegment(
-                chainNodes[i],
-                chainNodes[i + 1],
-                segLen * stretch
+                leftChain[i],
+                leftChain[i + 1],
+                segLen * (broken ? 1 : stretch)
+              );
+            }
+            for (let i = 0; i < rightChain.length - 1; i++) {
+              constrainSegment(
+                rightChain[i],
+                rightChain[i + 1],
+                segLen * (broken ? 1 : stretch)
               );
             }
           }
         };
 
         const onPointerDown = (e: PointerEvent) => {
+          if (respawning) return;
           const rect = renderer.domElement.getBoundingClientRect();
           pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
           pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -521,7 +565,7 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
         };
 
         const onPointerMove = (e: PointerEvent) => {
-          if (!pointerIsDown) return;
+          if (!pointerIsDown || respawning) return;
           if (
             !dragging &&
             Math.hypot(e.clientX - pointerStartX, e.clientY - pointerStartY) < 4
@@ -530,7 +574,9 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           }
 
           dragging = true;
-          claspNode.pinned = true;
+          if (!isBroken) {
+            claspNode.pinned = true;
+          }
 
           const rect = renderer.domElement.getBoundingClientRect();
           pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -538,10 +584,10 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           raycaster.setFromCamera(pointerNdc, camera);
           if (raycaster.ray.intersectPlane(dragPlane, intersectPoint)) {
             const dx = e.clientX - lastDragX;
-            dragTarget
-              .copy(intersectPoint)
-              .add(dragOffset);
-            clampToChainReach(dragTarget);
+            dragTarget.copy(intersectPoint).add(dragOffset);
+            if (!isBroken) {
+              clampToChainReach(dragTarget);
+            }
 
             const elapsed = Math.max(1, e.timeStamp - lastDragTime);
             dragVelocity
@@ -566,14 +612,18 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           pointerIsDown = false;
           const wasDragging = dragging;
           dragging = false;
-          claspNode.pinned = false;
 
-          if (wasDragging) {
-            claspNode.ox = claspNode.x - dragVelocity.x;
-            claspNode.oy = claspNode.y - dragVelocity.y;
-            claspNode.oz = claspNode.z - dragVelocity.z;
-          } else if (swayOnClick) {
-            applyImpulse(0.45);
+          if (isBroken) {
+            cardYawVel += 0.05;
+          } else {
+            claspNode.pinned = false;
+            if (wasDragging) {
+              claspNode.ox = claspNode.x - dragVelocity.x;
+              claspNode.oy = claspNode.y - dragVelocity.y;
+              claspNode.oz = claspNode.z - dragVelocity.z;
+            } else if (swayOnClick) {
+              applyImpulse(0.45);
+            }
           }
 
           if (renderer.domElement.hasPointerCapture(e.pointerId)) {
@@ -600,22 +650,91 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
 
         setLoading(false);
 
-        const animate = () => {
+        const animate = (timestamp: number) => {
           rafId = requestAnimationFrame(animate);
 
-          if (dragging) {
-            claspNode.x = dragTarget.x;
-            claspNode.y = dragTarget.y;
-            claspNode.z = dragTarget.z;
-            claspNode.ox = claspNode.x;
-            claspNode.oy = claspNode.y;
-            claspNode.oz = claspNode.z;
-            currentStretch += (getRequiredStretch(dragTarget) - currentStretch) * 0.2;
-          } else {
-            currentStretch += (1 - currentStretch) * 0.04;
+          if (respawning) {
+            respawnProgress += 0.03;
+            if (respawnProgress >= 1) {
+              respawnProgress = 1;
+              respawning = false;
+              resetLanyardState();
+            } else {
+              const ease = 1 - Math.pow(1 - respawnProgress, 3);
+              cardPivot.position.lerpVectors(
+                respawnStartPos,
+                new THREE.Vector3(0, claspRestY - 0.08, 0),
+                ease
+              );
+              cardPivot.rotation.y = THREE.MathUtils.lerp(
+                respawnStartRotY,
+                flipTarget,
+                ease
+              );
+              cardPivot.rotation.x = 0;
+              cardPivot.rotation.z = 0;
+            }
+            renderer.render(scene, camera);
+            return;
           }
 
-          updateChainPhysics(currentStretch);
+          if (!isBroken) {
+            const atBottomMax = currentStretch >= MAX_STRETCH_RATIO - 0.005;
+            if (dragging && atBottomMax) {
+              if (bottomHoldStartTime === 0) {
+                bottomHoldStartTime = timestamp;
+              } else if (timestamp - bottomHoldStartTime > 5000) {
+                isBroken = true;
+                leftChain[leftChain.length - 1].pinned = false;
+                rightChain[0].pinned = false;
+                bottomHoldStartTime = 0;
+              }
+            } else {
+              bottomHoldStartTime = 0;
+            }
+          }
+
+          if (dragging) {
+            if (isBroken) {
+              claspNode.x += (dragTarget.x - claspNode.x) * 0.3;
+              claspNode.y += (dragTarget.y - claspNode.y) * 0.3;
+              claspNode.z += (dragTarget.z - claspNode.z) * 0.3;
+              claspNode.ox = claspNode.x;
+              claspNode.oy = claspNode.y;
+              claspNode.oz = claspNode.z;
+            } else {
+              claspNode.x = dragTarget.x;
+              claspNode.y = dragTarget.y;
+              claspNode.z = dragTarget.z;
+              claspNode.ox = claspNode.x;
+              claspNode.oy = claspNode.y;
+              claspNode.oz = claspNode.z;
+              currentStretch +=
+                (getRequiredStretch(dragTarget) - currentStretch) * 0.2;
+            }
+          } else {
+            if (isBroken) {
+              claspNode.ox = claspNode.x;
+              claspNode.oy = claspNode.y;
+              claspNode.oz = claspNode.z;
+              claspNode.y -= 0.12;
+              claspNode.x += (0 - claspNode.x) * 0.05;
+
+              if (claspNode.y < -7.5 && !respawning) {
+                respawning = true;
+                respawnProgress = 0;
+                respawnStartPos.copy(cardPivot.position);
+                respawnStartRotY = cardPivot.rotation.y;
+                setTimeout(() => {
+                  resetLanyardState();
+                }, 3000);
+              }
+            } else {
+              currentStretch += (1 - currentStretch) * 0.04;
+            }
+          }
+
+          updateChainPhysics(currentStretch, isBroken);
 
           cardYaw += cardYawVel;
           cardYawVel *= 0.86;
@@ -635,7 +754,7 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
           renderer.render(scene, camera);
         };
 
-        animate();
+        animate(performance.now());
 
         cleanupFns.push(() => {
           cancelAnimationFrame(rafId);
