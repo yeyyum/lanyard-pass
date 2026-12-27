@@ -26,6 +26,9 @@ interface VerletNode {
   pinned?: boolean;
 }
 
+const AIR_DAMPING = 0.985;
+const TORSION_STIFFNESS = 0.05;
+
 export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<{
@@ -138,7 +141,6 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
         const strapTexR = strapTexL.clone();
         strapTexR.needsUpdate = true;
 
-        // CR-80 proportions matching 840x1320 (vertical) or 1320x840 (horizontal)
         const isHorizontal = data.orientation === "horizontal";
         const cardW = isHorizontal ? 3.15 : 2.05;
         const cardH = isHorizontal ? (cardW * 840) / 1320 : (cardW * 1320) / 840;
@@ -367,206 +369,189 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
         };
 
         const stepPhysics = (time: number) => {
-          const damping = 0.985;
-          const gravity = -0.0072;
-          const breezeX = Math.sin(time * 0.95) * 0.00024;
-          const breezeZ = Math.cos(time * 0.72) * 0.00018;
+          const wind = Math.sin(time * 0.0015) * 0.003;
 
-          const integrate = (chain: VerletNode[]) => {
-            for (const n of chain) {
-              if (n.pinned) continue;
-              const vx = (n.x - n.ox) * damping;
-              const vy = (n.y - n.oy) * damping;
-              const vz = (n.z - n.oz) * damping;
-              n.ox = n.x;
-              n.oy = n.y;
-              n.oz = n.z;
-              n.x += vx + breezeX;
-              n.y += vy + gravity;
-              n.z += vz + breezeZ;
+          const updateChainPhysics = (chain: VerletNode[]) => {
+            for (let i = 0; i < chain.length; i++) {
+              const node = chain[i];
+              if (node.pinned) continue;
+
+              const vx = (node.x - node.ox) * AIR_DAMPING + wind;
+              const vy = (node.y - node.oy) * AIR_DAMPING;
+              const vz = (node.z - node.oz) * AIR_DAMPING;
+
+              node.ox = node.x;
+              node.oy = node.y;
+              node.oz = node.z;
+
+              node.x += vx;
+              node.y += vy + 0.012; // gravity
+              node.z += vz;
             }
           };
 
-          integrate(leftChain);
-          integrate(rightChain);
+          updateChainPhysics(leftChain);
+          updateChainPhysics(rightChain);
+
+          for (let iter = 0; iter < 4; iter++) {
+            for (let i = 0; i < SEGMENT_COUNT; i++) {
+              const target = segLen * (1 + (i / SEGMENT_COUNT) * TORSION_STIFFNESS);
+              const cl = leftChain[i];
+              const cr = leftChain[i + 1];
+              const cl2 = rightChain[i];
+              const cr2 = rightChain[i + 1];
+              const crossL = leftChain[i];
+              const crossR = rightChain[i];
+
+              const dx = crossR.x - crossL.x;
+              const dy = crossR.y - crossL.y;
+              const dz = crossR.z - crossL.z;
+              const dist = Math.hypot(dx, dy, dz) || 0.0001;
+              const diff = (1.64 - dist) / dist * 0.05;
+
+              if (!crossL.pinned) {
+                crossL.x -= dx * diff;
+                crossL.y -= dy * diff;
+                crossL.z -= dz * diff;
+              }
+              if (!crossR.pinned) {
+                crossR.x += dx * diff;
+                crossR.y += dy * diff;
+                crossR.z += dz * diff;
+              }
+
+              constSegment(cl, cr, target);
+              constSegment(cl2, cr2, target);
+            }
+          }
+        };
+
+        const applyMouseImpulse = (deltaX: number, deltaY: number, grabIndex: number) => {
+          [leftChain, rightChain].forEach((chain) => {
+            chain.forEach((node, i) => {
+              if (node.pinned) return;
+              const distFromGrab = Math.abs(i - grabIndex);
+              const influence = Math.max(0, 1 - distFromGrab / 5);
+              node.x += deltaX * influence * 0.4;
+              node.y += deltaY * influence * 0.4;
+            });
+          });
+        };
+
+        const animate = (timestamp: number) => {
+          rafId = requestAnimationFrame(animate);
+
+          stepPhysics(timestamp);
 
           const endL = leftChain[SEGMENT_COUNT];
           const endR = rightChain[SEGMENT_COUNT];
 
-          endL.y += gravity * 0.9;
-          endR.y += gravity * 0.9;
+          if (!dragging) {
+            endL.x += (0 - endL.x) * 0.08;
+            endL.y += (claspRestY - endL.y) * 0.08;
+            endL.z += (0 - endL.z) * 0.08;
 
-          if (dragging) {
-            endL.x += (dragTarget.x - endL.x) * 0.38;
-            endL.y += (dragTarget.y - endL.y) * 0.38;
-            endL.z += (dragTarget.z - endL.z) * 0.38;
-            endR.x = endL.x;
-            endR.y = endL.y;
-            endR.z = endL.z;
+            endR.x += (0 - endR.x) * 0.08;
+            endR.y += (claspRestY - endR.y) * 0.08;
+            endR.z += (0 - endR.z) * 0.08;
+          } else {
+            endL.x += (dragTarget.x - endL.x) * 0.3;
+            endL.y += (dragTarget.y - endL.y) * 0.3;
+            endL.z += (dragTarget.z - endL.z) * 0.3;
+
+            endR.x += (dragTarget.x - endR.x) * 0.3;
+            endR.y += (dragTarget.y - endR.y) * 0.3;
+            endR.z += (dragTarget.z - endR.z) * 0.3;
           }
-
-          for (let iter = 0; iter < 10; iter++) {
-            for (let i = 0; i < SEGMENT_COUNT; i++) {
-              constrainSegment(leftChain[i], leftChain[i + 1], segLen);
-              constrainSegment(rightChain[i], rightChain[i + 1], segLen);
-            }
-            const midX = (endL.x + endR.x) * 0.5;
-            const midY = (endL.y + endR.y) * 0.5;
-            const midZ = (endL.z + endR.z) * 0.5;
-            endL.x = midX;
-            endL.y = midY;
-            endL.z = midZ;
-            endR.x = midX;
-            endR.y = midY;
-            endR.z = midZ;
-          }
-
-          cardPivot.position.set(endL.x, endL.y, endL.z);
-
-          const vx = endL.x - endL.ox;
-          const vz = endL.z - endL.oz;
-          const tangentX =
-            endL.x -
-            (leftChain[SEGMENT_COUNT - 1].x + rightChain[SEGMENT_COUNT - 1].x) *
-              0.5;
-          const targetRoll = THREE.MathUtils.clamp(
-            -tangentX * 1.9 - vx * 2.2,
-            -0.55,
-            0.55
-          );
-          const targetPitch = THREE.MathUtils.clamp(vz * 2.5, -0.35, 0.35);
-
-          cardRoll += (targetRoll - cardRoll) * 0.14;
-          cardPitch += (targetPitch - cardPitch) * 0.14;
-
-          const yawError = flipTarget - cardYaw;
-          cardYawVel += yawError * 0.045 + vx * 0.25;
-          cardYawVel *= 0.91;
-          cardYaw += cardYawVel * 0.22;
-
-          cardPivot.rotation.set(cardPitch, cardYaw, cardRoll);
 
           updateRibbon(leftRibbonGeo, leftChain, -1);
           updateRibbon(rightRibbonGeo, rightChain, 1);
+
+          const claspX = (endL.x + endR.x) * 0.5;
+          const claspY = (endL.y + endR.y) * 0.5;
+          const claspZ = (endL.z + endR.z) * 0.5;
+
+          cardPivot.position.set(claspX, claspY - 0.14, claspZ);
+
+          const tiltX = (endL.y - endR.y) * 0.35;
+          const tiltZ = (endL.x - endR.x) * 0.35;
+
+          cardRoll += (tiltX - cardRoll) * 0.12;
+          cardPitch += (tiltZ - cardPitch) * 0.12;
+
+          cardYaw += cardYawVel;
+          cardYawVel *= 0.91;
+          cardYaw += (flipTarget - cardYaw) * 0.12;
+
+          cardPivot.rotation.z = cardRoll;
+          cardPivot.rotation.x = cardPitch;
+          cardPivot.rotation.y = cardYaw;
+
+          renderer.render(scene, camera);
         };
 
-        triggerImpulse();
+        rafId = requestAnimationFrame(animate);
 
-        const setPointerNdc = (e: PointerEvent) => {
+        const onPointerDown = (e: PointerEvent) => {
           const rect = renderer.domElement.getBoundingClientRect();
           pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
           pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-        };
 
-        const onPointerDown = (e: PointerEvent) => {
-          setPointerNdc(e);
           raycaster.setFromCamera(pointerNdc, camera);
-          if (raycaster.intersectObjects([cardMesh, collar, hook], false).length > 0) {
+          const intersects = raycaster.intersectObject(cardMesh);
+          if (intersects.length > 0) {
             dragging = true;
             lastDragX = e.clientX;
             renderer.domElement.setPointerCapture(e.pointerId);
-            raycaster.ray.intersectPlane(dragPlane, intersectPoint);
-            dragTarget.set(
-              THREE.MathUtils.clamp(intersectPoint.x, -2.5, 2.5),
-              THREE.MathUtils.clamp(intersectPoint.y + cardH * 0.45, -1.2, 2.3),
-              0
+            dragPlane.setFromNormalAndCoplanarPoint(
+              camera.getWorldDirection(new THREE.Vector3()).negate(),
+              cardPivot.position
             );
-            renderer.domElement.style.cursor = "grabbing";
           }
         };
 
         const onPointerMove = (e: PointerEvent) => {
-          setPointerNdc(e);
-          if (dragging) {
-            const dx = e.clientX - lastDragX;
-            lastDragX = e.clientX;
-            cardYawVel += dx * 0.015;
+          if (!dragging) return;
+          const rect = renderer.domElement.getBoundingClientRect();
+          pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
-            raycaster.setFromCamera(pointerNdc, camera);
-            if (raycaster.ray.intersectPlane(dragPlane, intersectPoint)) {
-              dragTarget.set(
-                THREE.MathUtils.clamp(intersectPoint.x, -2.6, 2.6),
-                THREE.MathUtils.clamp(intersectPoint.y + cardH * 0.42, -1.25, 2.35),
-                Math.sin(dx * 0.03) * 0.25
-              );
-            }
-          } else {
-            raycaster.setFromCamera(pointerNdc, camera);
-            const hits = raycaster.intersectObjects([cardMesh, collar, hook], false);
-            renderer.domElement.style.cursor = hits.length > 0 ? "grab" : "default";
+          raycaster.setFromCamera(pointerNdc, camera);
+          if (raycaster.ray.intersectPlane(dragPlane, intersectPoint)) {
+            const dx = e.clientX - lastDragX;
+            applyMouseImpulse(dx * 0.005, 0, 5);
+            dragTarget.copy(intersectPoint);
+            cardYawVel += dx * 0.003;
+            lastDragX = e.clientX;
           }
         };
 
         const onPointerUp = (e: PointerEvent) => {
-          if (!dragging) return;
-          dragging = false;
-          try {
-            renderer.domElement.releasePointerCapture(e.pointerId);
-          } catch {
-            // Pointer capture may already be released
+          if (dragging) {
+            dragging = false;
+            try {
+              renderer.domElement.releasePointerCapture(e.pointerId);
+            } catch {}
           }
-          renderer.domElement.style.cursor = "grab";
         };
 
-        const onResize = () => {
-          if (!mount) return;
-          const w = Math.max(320, mount.clientWidth);
-          const h = Math.max(380, mount.clientHeight);
-          camera.aspect = w / h;
-          camera.updateProjectionMatrix();
-          renderer.setSize(w, h);
-        };
+        const domEl = renderer.domElement;
+        domEl.addEventListener("pointerdown", onPointerDown);
+        domEl.addEventListener("pointermove", onPointerMove);
+        domEl.addEventListener("pointerup", onPointerUp);
 
-        renderer.domElement.addEventListener("pointerdown", onPointerDown);
-        renderer.domElement.addEventListener("pointermove", onPointerMove);
-        renderer.domElement.addEventListener("pointerup", onPointerUp);
-        renderer.domElement.addEventListener("pointercancel", onPointerUp);
-        window.addEventListener("resize", onResize);
-
-        const animate = (ms: number) => {
-          if (cancelled) return;
-          stepPhysics(ms * 0.001);
-          renderer.render(scene, camera);
-          rafId = window.requestAnimationFrame(animate);
-        };
-
-        setLoading(false);
-        rafId = window.requestAnimationFrame(animate);
-
-        cleanupFns = [
-          () => renderer.domElement.removeEventListener("pointerdown", onPointerDown),
-          () => renderer.domElement.removeEventListener("pointermove", onPointerMove),
-          () => renderer.domElement.removeEventListener("pointerup", onPointerUp),
-          () => renderer.domElement.removeEventListener("pointercancel", onPointerUp),
-          () => window.removeEventListener("resize", onResize),
-          () => {
-            frontTex.dispose();
-            backTex.dispose();
-            strapTexL.dispose();
-            strapTexR.dispose();
-            cardGeo.dispose();
-            collarGeo.dispose();
-            ringGeo.dispose();
-            hookGeo.dispose();
-            leftRibbonGeo.dispose();
-            rightRibbonGeo.dispose();
-            edgeMat.dispose();
-            frontMat.dispose();
-            backMat.dispose();
-            metalMat.dispose();
-            strapMatL.dispose();
-            strapMatR.dispose();
-            renderer.dispose();
-            if (mount.contains(renderer.domElement)) {
-              mount.removeChild(renderer.domElement);
-            }
-          },
-        ];
-      } catch {
-        if (!cancelled) {
-          setWebglError(true);
-          setLoading(false);
-        }
+        cleanupFns.push(() => {
+          domEl.removeEventListener("pointerdown", onPointerDown);
+          domEl.removeEventListener("pointermove", onPointerMove);
+          domEl.removeEventListener("pointerup", onPointerUp);
+          cancelAnimationFrame(rafId);
+          renderer.dispose();
+        });
+      } catch (err) {
+        console.error(err);
+        if (!cancelled) setWebglError(true);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     };
 
@@ -574,11 +559,10 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
 
     return () => {
       cancelled = true;
-      actionsRef.current = null;
-      if (rafId) window.cancelAnimationFrame(rafId);
-      for (const fn of cleanupFns) fn();
+      cancelAnimationFrame(rafId);
+      cleanupFns.forEach((fn) => fn());
     };
-  }, [open, data]);
+  }, [data]);
 
   const handleDownload = async () => {
     if (downloading) return;
@@ -590,99 +574,84 @@ export function LanyardModal({ open, onClose, data }: LanyardModalProps) {
     }
   };
 
-  if (!open || typeof document === "undefined") return null;
+  if (!open) return null;
 
-  return createPortal(
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md sm:p-6"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="3D Preview"
-        onClick={(e) => e.stopPropagation()}
-        style={{ animation: "modalIn 180ms ease-out" }}
-        className="relative flex h-5/6 max-h-screen w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl"
-      >
-        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-3.5">
-          <div>
-            <p className="text-sm font-semibold tracking-tight text-zinc-100">
-              3D Preview
-            </p>
-            <p className="font-mono text-xs text-zinc-500">
-              Drag to swing · {brand.lanyardText} lanyard
-            </p>
+  const modalContent = (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="relative w-full max-w-lg bg-[#121316] border border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-white/[0.02]">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+            <h3 className="font-semibold text-white/90 text-sm tracking-wide">
+              {brand.name} Lanyard Pass
+            </h3>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close preview"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-400 transition-colors hover:border-zinc-500 hover:text-zinc-100"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => actionsRef.current?.impulse()}
+              title="Poke Card"
+              className="p-2 text-white/60 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+            >
+              <RotateCw className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => actionsRef.current?.flip()}
+              title={isFlipped ? "Show Front" : "Show Back"}
+              className="p-2 text-white/60 hover:text-white hover:bg-white/10 rounded-lg transition-colors flex items-center gap-1 text-xs font-medium"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{isFlipped ? "Front" : "Back"}</span>
+            </button>
+            <button
+              onClick={onClose}
+              title="Close"
+              className="p-2 text-white/60 hover:text-white hover:bg-white/10 rounded-lg transition-colors ml-1"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="relative flex-1 overflow-hidden bg-zinc-950">
-          <div ref={containerRef} className="h-full w-full touch-none" />
-
+        <div className="relative w-full h-[440px] bg-gradient-to-b from-[#090a0c] via-[#121316] to-[#18191f] flex items-center justify-center">
           {loading && (
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-xs text-zinc-400">
-              <RefreshCw className="h-5 w-5 animate-spin text-zinc-100" />
-              <span className="font-mono">Loading 3D view...</span>
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#121316]/80 backdrop-blur-sm z-10">
+              <div className="w-7 h-7 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+              <p className="text-xs text-white/50 font-medium">
+                Initializing 3D lanyard simulation...
+              </p>
             </div>
           )}
 
           {webglError && (
-            <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-zinc-400">
-              WebGL isn&apos;t available here. You can still download the PNG
-              below.
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center bg-[#121316] z-10">
+              <p className="text-sm text-red-400 font-medium">
+                Failed to initialize WebGL 3D context.
+              </p>
+              <p className="text-xs text-white/40">
+                Please check hardware acceleration settings in your browser.
+              </p>
             </div>
           )}
+
+          <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 bg-zinc-900 px-5 py-3.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={loading || webglError}
-              onClick={() => actionsRef.current?.impulse()}
-              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-3.5 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-700 disabled:opacity-50"
-            >
-              <RotateCw className="h-3.5 w-3.5" />
-              <span>Swing</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={loading || webglError}
-              onClick={() => actionsRef.current?.flip()}
-              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-3.5 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-700 disabled:opacity-50"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>{isFlipped ? "Show Front" : "Flip Card"}</span>
-            </button>
-          </div>
-
+        <div className="flex items-center justify-between px-5 py-3.5 border-t border-white/10 bg-white/[0.02]">
+          <span className="text-xs text-white/40">
+            Drag card or click poke to interact
+          </span>
           <button
-            type="button"
-            disabled={downloading}
             onClick={handleDownload}
-            className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-zinc-100 px-4 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white disabled:opacity-60"
+            disabled={downloading}
+            className="flex items-center gap-2 px-4 py-2 bg-white text-black hover:bg-white/90 disabled:opacity-50 rounded-xl font-medium text-xs transition-colors shadow-lg shadow-white/5"
           >
-            {downloading ? (
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Download className="h-3.5 w-3.5" />
-            )}
-            <span>Download PNG</span>
+            <Download className="w-3.5 h-3.5" />
+            <span>{downloading ? "Rendering..." : "Download Pass PNG"}</span>
           </button>
         </div>
       </div>
-    </div>,
-    document.body
+    </div>
   );
-}
 
-export default LanyardModal;
+  return createPortal(modalContent, document.body);
+}
