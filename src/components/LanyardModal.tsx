@@ -393,33 +393,8 @@ export default function LanyardModal({ open, onClose, data }: LanyardModalProps)
 
           for (let iter = 0; iter < 4; iter++) {
             for (let i = 0; i < SEGMENT_COUNT; i++) {
-              constraoinSegment(chain[i], chain[i + 1], segLen);
+              constrainSegment(chain[i], chain[i + 1], segLen);
             }
-          }
-        };
-
-        const constrainSegment = (a: VerletNode, b: VerletNode, target: number) => {
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          const dz = b.z - a.z;
-          const dist = Math.hypot(dx, dy, dz) || 0.0001;
-          const diff = (target - dist) / dist;
-
-          if (a.pinned && !b.pinned) {
-            b.x += dx * diff;
-            b.y += dy * diff;
-            b.z += dz * diff;
-          } else if (!a.pinned && b.pinned) {
-            a.x -= dx * diff;
-            a.y -= dy * diff;
-            a.z -= dz * diff;
-          } else if (!a.pinned && !b.pinned) {
-            a.x -= dx * diff * 0.5;
-            a.y -= dy * diff * 0.5;
-            a.z -= dz * diff * 0.5;
-            b.x += dx * diff * 0.5;
-            b.y += dy * diff * 0.5;
-            b.z += dz * diff * 0.5;
           }
         };
 
